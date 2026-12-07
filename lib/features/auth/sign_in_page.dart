@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+import 'auth_navigation.dart';
+import 'sign_up_page.dart';
+import 'widgets/sign_in_form.dart';
+
+/// Full-screen Sign In (shown after logging out).
+class SignInPage extends StatelessWidget {
+  const SignInPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: SignInForm(
+                onSignedIn: () =>
+                    AuthNavigation.enterApp(context, message: 'Welcome back!'),
+                onSignUpTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SignUpPage()),
+                ),
+                onGuestTap: () => AuthNavigation.enterApp(context),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows the Sign In form as a bottom sheet over the current screen,
+/// exactly like the mockup (e.g. from the home "Sign in to swap" banner).
+///
+/// Resolves to `true` if the user signed in.
+Future<bool?> showSignInSheet(BuildContext context) {
+  final navigator = Navigator.of(context);
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        0,
+        24,
+        24 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: SignInForm(
+          onClose: () => Navigator.pop(sheetContext),
+          onSignedIn: () => Navigator.pop(sheetContext, true),
+          onSignUpTap: () {
+            Navigator.pop(sheetContext);
+            navigator.push(
+              MaterialPageRoute(builder: (_) => const SignUpPage()),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}

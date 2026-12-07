@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/main_nav_wrapper.dart';
+import '../auth/sign_in_page.dart';
 import 'item_details_page.dart';
 import 'models/mock_swap_items.dart';
 import 'models/swap_item.dart';
@@ -98,21 +100,23 @@ class _HomePageState extends State<HomePage> {
                     const SnackBar(content: Text('No new notifications today')),
                   );
                 },
-                onProfileAvatarTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Viewing current profile')),
-                  );
-                },
+                onProfileAvatarTap: () => MainNavWrapper.switchTab(
+                  context,
+                  MainNavWrapper.profileTab,
+                ),
               ),
             ),
 
             // Dismissible Guest Banner
             SliverToBoxAdapter(
               child: GuestBanner(
-                onSignInTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Sign-in bottom sheet placeholder')),
-                  );
+                onSignInTap: () async {
+                  final signedIn = await showSignInSheet(context);
+                  if (signedIn == true && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Welcome back!')),
+                    );
+                  }
                 },
               ),
             ),

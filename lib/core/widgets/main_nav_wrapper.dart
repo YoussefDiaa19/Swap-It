@@ -12,6 +12,18 @@ import '../../features/profile/profile_page.dart';
 class MainNavWrapper extends StatefulWidget {
   const MainNavWrapper({super.key});
 
+  /// Tab indexes, so pages can switch tabs without hard-coding numbers.
+  static const int homeTab = 0;
+  static const int chatTab = 1;
+  static const int favoritesTab = 2;
+  static const int profileTab = 3;
+
+  /// Switches the bottom-nav tab from any page inside the shell,
+  /// e.g. `MainNavWrapper.switchTab(context, MainNavWrapper.profileTab)`.
+  static void switchTab(BuildContext context, int index) {
+    context.findAncestorStateOfType<_MainNavWrapperState>()?._onItemTapped(index);
+  }
+
   @override
   State<MainNavWrapper> createState() => _MainNavWrapperState();
 }
