@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/state/blocked_users_store.dart';
+import '../../../core/theme/swap_colors.dart';
+import '../../../core/widgets/report_sheet.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../models/chat_models.dart';
 
@@ -15,18 +18,110 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late ChatConversation _conversation;
+  bool _isReportingMode = false;
+  final Set<String> _selectedMessageIds = {};
+
+  bool get _isBlocked => BlockedUsersStore.instance.isBlocked(_conversation.handle);
 
   @override
   void initState() {
     super.initState();
     _conversation = widget.conversation;
+    BlockedUsersStore.instance.addListener(_onBlockedChanged);
   }
 
   @override
   void dispose() {
+    BlockedUsersStore.instance.removeListener(_onBlockedChanged);
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onBlockedChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _enterReportMode() {
+    setState(() {
+      _isReportingMode = true;
+      _selectedMessageIds.clear();
+    });
+  }
+
+  void _exitReportMode() {
+    setState(() {
+      _isReportingMode = false;
+      _selectedMessageIds.clear();
+    });
+  }
+
+  void _toggleMessageSelection(String messageId) {
+    setState(() {
+      if (_selectedMessageIds.contains(messageId)) {
+        _selectedMessageIds.remove(messageId);
+      } else {
+        _selectedMessageIds.add(messageId);
+      }
+    });
+  }
+
+  Future<void> _submitSelectedMessageReport() async {
+    final count = _selectedMessageIds.length;
+    if (count == 0) return;
+
+    final submitted = await showReportSheet(
+      context,
+      title: 'Report Messages',
+      subtitle:
+          'Why are you reporting ${count == 1 ? 'this message' : 'these $count messages'} from ${_conversation.handle}?',
+      reasons: const [
+        'Harassment or abusive language',
+        'Scam or suspicious off-platform payment',
+        'Spam or unsolicited links',
+        'Inappropriate content',
+        'Impersonation or fake profile',
+        'Other',
+      ],
+      successMessage:
+          'Messages reported successfully. Our safety team will review them.',
+    );
+
+    if (submitted && mounted) {
+      _exitReportMode();
+    }
+  }
+
+  Future<void> _confirmBlockUser() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block ${_conversation.displayName}?'),
+        content: Text(
+          'You will no longer be able to send or receive messages with ${_conversation.handle} in this chat.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      _exitReportMode();
+      BlockedUsersStore.instance.blockUser(
+        handle: _conversation.handle,
+        displayName: _conversation.displayName,
+        avatarUrl: _conversation.avatarUrl,
+      );
+    }
   }
 
   void _sendMessage() {
@@ -164,6 +259,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isBlocked = _isBlocked;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -172,9 +269,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: isBlocked ? const Color(0xFFE5E7EB) : Colors.white,
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: isBlocked ? const Color(0xFFF3F4F6) : Colors.white,
           foregroundColor: const Color(0xFF111827),
           elevation: 0,
           leading: IconButton(
@@ -184,36 +281,45 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           titleSpacing: 0,
           title: Row(
             children: [
-              UserAvatar(
-                imageUrl: _conversation.avatarUrl,
-                size: 34,
+              Opacity(
+                opacity: isBlocked ? 0.55 : 1.0,
+                child: UserAvatar(
+                  imageUrl: _conversation.avatarUrl,
+                  size: 34,
+                ),
               ),
               const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _conversation.handle,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _conversation.handle,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: isBlocked ? SwapColors.muted : SwapColors.ink,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${_conversation.isOnline ? 'Online' : 'Offline'} · Active Swap',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF6B7280),
+                    Text(
+                      isBlocked
+                          ? 'Blocked'
+                          : '${_conversation.isOnline ? 'Online' : 'Offline'} · Active Swap',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF6B7280),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
           actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: IconButton(
+            if (!isBlocked && !_isReportingMode)
+              IconButton(
                 tooltip: 'Send Swap Proposal Card',
                 onPressed: _sendSwapProposalOffer,
                 style: IconButton.styleFrom(
@@ -224,58 +330,273 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 ),
                 icon: const Icon(Icons.swap_horiz, size: 20),
               ),
+            PopupMenuButton<String>(
+              tooltip: 'Chat options',
+              icon: const Icon(Icons.more_vert_rounded),
+              color: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: SwapColors.border),
+              ),
+              onSelected: (value) {
+                if (value == 'report') {
+                  _enterReportMode();
+                } else if (value == 'block') {
+                  _confirmBlockUser();
+                }
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem<String>(
+                  value: 'report',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.flag_outlined,
+                        size: 18,
+                        color: SwapColors.ink,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Report Messages',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: SwapColors.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!isBlocked)
+                  const PopupMenuItem<String>(
+                    value: 'block',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.block_rounded,
+                          size: 18,
+                          color: SwapColors.danger,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Block',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: SwapColors.danger,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
+            const SizedBox(width: 4),
           ],
         ),
         body: Column(
           children: [
-            _PinnedOfferBar(
-              offer: _conversation.activeOffer,
-              onManageOffer: _showManageOfferSheet,
-            ),
             Expanded(
-              child: ListView.builder(
-                controller: _scrollController,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                itemCount: _conversation.messages.length + 1,
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
+              child: AbsorbPointer(
+                absorbing: isBlocked,
+                child: Opacity(
+                  opacity: isBlocked ? 0.52 : 1.0,
+                  child: ColorFiltered(
+                    colorFilter: isBlocked
+                        ? const ColorFilter.matrix(<double>[
+                            0.2126, 0.7152, 0.0722, 0, 0,
+                            0.2126, 0.7152, 0.0722, 0, 0,
+                            0.2126, 0.7152, 0.0722, 0, 0,
+                            0, 0, 0, 1, 0,
+                          ])
+                        : const ColorFilter.mode(
+                            Colors.transparent,
+                            BlendMode.dst,
                           ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF3F4F6),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'Today, October 24',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFF6B7280),
+                    child: Column(
+                      children: [
+                        _PinnedOfferBar(
+                          offer: _conversation.activeOffer,
+                          onManageOffer: _showManageOfferSheet,
+                        ),
+                        Expanded(
+                          child: ListView.builder(
+                            controller: _scrollController,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
                             ),
+                            itemCount: _conversation.messages.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == 0) {
+                                return Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF3F4F6),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: const Text(
+                                        'Today, October 24',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF6B7280),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              final msg = _conversation.messages[index - 1];
+                              return _MessageRow(
+                                message: msg,
+                                isReportingMode: _isReportingMode,
+                                isSelected:
+                                    _selectedMessageIds.contains(msg.id),
+                                onToggleSelect: () =>
+                                    _toggleMessageSelection(msg.id),
+                                onAcceptOffer: () => _updateOfferStatus(
+                                  SwapOfferStatus.accepted,
+                                ),
+                                onDeclineOffer: () => _updateOfferStatus(
+                                  SwapOfferStatus.declined,
+                                ),
+                              );
+                            },
                           ),
                         ),
-                      ),
-                    );
-                  }
-                  final msg = _conversation.messages[index - 1];
-                  return _MessageRow(
-                    message: msg,
-                    onAcceptOffer: () =>
-                        _updateOfferStatus(SwapOfferStatus.accepted),
-                    onDeclineOffer: () =>
-                        _updateOfferStatus(SwapOfferStatus.declined),
-                  );
-                },
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-            _buildInputBar(),
+            if (isBlocked)
+              _buildBlockedBar()
+            else if (_isReportingMode)
+              _buildReportSelectionBar()
+            else
+              _buildInputBar(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBlockedBar() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: const BoxDecoration(
+          color: Color(0xFFF3F4F6),
+          border: Border(top: BorderSide(color: SwapColors.border)),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.block_rounded,
+              size: 18,
+              color: SwapColors.muted,
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'You have blocked that person. To unblock, go to Settings > Blocked Accounts.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: SwapColors.inkSoft,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReportSelectionBar() {
+    final count = _selectedMessageIds.length;
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: SwapColors.border)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              count == 0
+                  ? 'Select messages from ${_conversation.handle} to report'
+                  : '$count ${count == 1 ? 'message' : 'messages'} selected',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: SwapColors.muted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: OutlinedButton(
+                      onPressed: _exitReportMode,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: SwapColors.ink,
+                        side: const BorderSide(color: SwapColors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: ElevatedButton(
+                      onPressed:
+                          count > 0 ? _submitSelectedMessageReport : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: SwapColors.danger,
+                        disabledBackgroundColor: SwapColors.border,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Report',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -478,11 +799,17 @@ class _PinnedOfferBar extends StatelessWidget {
 
 class _MessageRow extends StatelessWidget {
   final ChatMessage message;
+  final bool isReportingMode;
+  final bool isSelected;
+  final VoidCallback onToggleSelect;
   final VoidCallback onAcceptOffer;
   final VoidCallback onDeclineOffer;
 
   const _MessageRow({
     required this.message,
+    required this.isReportingMode,
+    required this.isSelected,
+    required this.onToggleSelect,
     required this.onAcceptOffer,
     required this.onDeclineOffer,
   });
@@ -514,48 +841,98 @@ class _MessageRow extends StatelessWidget {
     }
 
     if (message.type == MessageType.swapProposal && message.offer != null) {
+      final card = _SwapOfferCard(
+        offer: message.offer!,
+        onAccept: onAcceptOffer,
+        onDecline: onDeclineOffer,
+      );
+      if (isReportingMode && !message.isMe) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: InkWell(
+            onTap: onToggleSelect,
+            borderRadius: BorderRadius.circular(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Checkbox(
+                  value: isSelected,
+                  onChanged: (_) => onToggleSelect(),
+                  activeColor: SwapColors.ink,
+                ),
+                Expanded(child: card),
+              ],
+            ),
+          ),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: _SwapOfferCard(
-          offer: message.offer!,
-          onAccept: onAcceptOffer,
-          onDecline: onDeclineOffer,
-        ),
+        child: card,
       );
     }
 
     final isMe = message.isMe;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment:
-            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          Container(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.74,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: isMe ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              message.text,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: isMe ? Colors.white : const Color(0xFF111827),
-              ),
+    final showCheckbox = isReportingMode && !isMe;
+
+    final bubbleColumn = Column(
+      crossAxisAlignment:
+          isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        Container(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width *
+                (showCheckbox ? 0.65 : 0.74),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: isMe ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(14),
+            border: isSelected
+                ? Border.all(color: SwapColors.ink, width: 1.4)
+                : null,
+          ),
+          child: Text(
+            message.text,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: isMe ? Colors.white : const Color(0xFF111827),
             ),
           ),
-          if (message.timeLabel.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              message.timeLabel,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
-            ),
-          ],
+        ),
+        if (message.timeLabel.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(
+            message.timeLabel,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+          ),
         ],
+      ],
+    );
+
+    if (!showCheckbox) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: bubbleColumn,
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        onTap: onToggleSelect,
+        borderRadius: BorderRadius.circular(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Checkbox(
+              value: isSelected,
+              onChanged: (_) => onToggleSelect(),
+              activeColor: SwapColors.ink,
+            ),
+            Flexible(child: bubbleColumn),
+          ],
+        ),
       ),
     );
   }

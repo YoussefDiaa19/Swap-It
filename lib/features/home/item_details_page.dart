@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/swap_colors.dart';
+import '../../core/widgets/report_sheet.dart';
 import '../../core/widgets/user_avatar.dart';
 import 'models/swap_item.dart';
 import 'widgets/swap_item_image.dart';
@@ -411,18 +413,72 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                   ),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(left: 6),
-                child: Icon(
-                  Icons.more_vert_rounded,
-                  size: 20,
-                  color: Color(0xFF374151),
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: SwapColors.border),
+                ),
+                onSelected: (value) {
+                  if (value == 'report') {
+                    _onReportListingTap();
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem<String>(
+                    value: 'report',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.flag_outlined,
+                          size: 18,
+                          color: SwapColors.danger,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Report Listing',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: SwapColors.danger,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                child: const Padding(
+                  padding: EdgeInsets.only(left: 6),
+                  child: Icon(
+                    Icons.more_vert_rounded,
+                    size: 20,
+                    color: Color(0xFF374151),
+                  ),
                 ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _onReportListingTap() {
+    return showReportSheet(
+      context,
+      title: 'Report Listing',
+      subtitle: 'Tell us why you are reporting "${widget.item.title}".',
+      reasons: const [
+        'Prohibited or restricted item',
+        'Misleading description or fake photos',
+        'Suspected scam or fraud',
+        'Spam or duplicate listing',
+        'Inappropriate or offensive content',
+        'Other',
+      ],
+      successMessage:
+          'Listing reported successfully. Our safety team will review it.',
     );
   }
 

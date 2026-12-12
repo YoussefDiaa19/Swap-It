@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/state/blocked_users_store.dart';
 import '../../core/theme/swap_colors.dart';
+import 'blocked_accounts_page.dart';
 import 'widgets/settings_widgets.dart';
 
 /// Settings screen opened from the profile drawer.
@@ -200,11 +202,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 switchValue: _showOnlineStatus,
                 onSwitchChanged: (v) => setState(() => _showOnlineStatus = v),
               ),
-              SettingsTile(
-                icon: Icons.block_rounded,
-                title: 'Blocked users',
-                trailingText: '0',
-                onTap: () => _snack("You haven't blocked anyone."),
+              ListenableBuilder(
+                listenable: BlockedUsersStore.instance,
+                builder: (context, _) => SettingsTile(
+                  icon: Icons.block_rounded,
+                  title: 'Blocked accounts',
+                  trailingText: '${BlockedUsersStore.instance.count}',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const BlockedAccountsPage(),
+                    ),
+                  ),
+                ),
               ),
             ]),
 
