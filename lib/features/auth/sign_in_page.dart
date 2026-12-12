@@ -20,6 +20,7 @@ class SignInPage extends StatelessWidget {
               child: SignInForm(
                 onSignedIn: () =>
                     AuthNavigation.enterApp(context, message: 'Welcome back!'),
+                onAdminSignedIn: () => AuthNavigation.enterAdmin(context),
                 onSignUpTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SignUpPage()),
                 ),
@@ -39,6 +40,8 @@ class SignInPage extends StatelessWidget {
 /// Resolves to `true` if the user signed in.
 Future<bool?> showSignInSheet(BuildContext context) {
   final navigator = Navigator.of(context);
+  final rootNavigator = Navigator.of(context, rootNavigator: true);
+  final messenger = ScaffoldMessenger.of(context);
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -59,6 +62,14 @@ Future<bool?> showSignInSheet(BuildContext context) {
         child: SignInForm(
           onClose: () => Navigator.pop(sheetContext),
           onSignedIn: () => Navigator.pop(sheetContext, true),
+          onAdminSignedIn: () {
+            Navigator.pop(sheetContext);
+            AuthNavigation.enterAdmin(
+              context,
+              rootNavigator: rootNavigator,
+              messenger: messenger,
+            );
+          },
           onSignUpTap: () {
             Navigator.pop(sheetContext);
             navigator.push(

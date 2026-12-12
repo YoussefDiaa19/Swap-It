@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/swap_colors.dart';
+import '../auth_navigation.dart';
 import '../auth_validators.dart';
 import 'auth_buttons.dart';
 import 'auth_text_field.dart';
@@ -11,6 +12,7 @@ import 'auth_text_field.dart';
 /// [SignInPage] and inside the bottom sheet from `showSignInSheet`.
 class SignInForm extends StatefulWidget {
   final VoidCallback onSignedIn;
+  final VoidCallback? onAdminSignedIn;
   final VoidCallback onSignUpTap;
 
   /// When set, an ✕ button is shown (used by the bottom sheet).
@@ -22,6 +24,7 @@ class SignInForm extends StatefulWidget {
   const SignInForm({
     super.key,
     required this.onSignedIn,
+    this.onAdminSignedIn,
     required this.onSignUpTap,
     this.onClose,
     this.onGuestTap,
@@ -44,6 +47,9 @@ class _SignInFormState extends State<SignInForm> {
     super.dispose();
   }
 
+  static const String _adminEmail = 'admin@gmail.com';
+  static const String _adminPassword = '12345678';
+
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
@@ -52,6 +58,27 @@ class _SignInFormState extends State<SignInForm> {
     // TODO(supabase): replace with supabase.auth.signInWithPassword(...)
     await Future<void>.delayed(const Duration(milliseconds: 700));
     if (!mounted) return;
+
+    final email = _emailController.text.trim().toLowerCase();
+    final password = _passwordController.text;
+
+    if (email == _adminEmail) {
+      if (password != _adminPassword) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Incorrect password for admin account.')),
+        );
+        return;
+      }
+      setState(() => _isLoading = false);
+      if (widget.onAdminSignedIn != null) {
+        widget.onAdminSignedIn!();
+      } else {
+        AuthNavigation.enterAdmin(context);
+      }
+      return;
+    }
+
     setState(() => _isLoading = false);
     widget.onSignedIn();
   }
