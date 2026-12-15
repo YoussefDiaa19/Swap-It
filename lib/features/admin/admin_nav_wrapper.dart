@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/theme/swap_colors.dart';
 import 'pages/admin_dashboard_page.dart';
 import 'pages/admin_profile_page.dart';
@@ -26,13 +26,14 @@ class AdminNavWrapper extends StatefulWidget {
 class _AdminNavWrapperState extends State<AdminNavWrapper> {
   int _selectedIndex = 0;
 
-  final List<Widget> _pages = const [
-    AdminDashboardPage(),
-    UserManagementPage(),
-    ListingsManagementPage(),
-    ReportsPage(),
-    BroadcastNotificationPage(),
-    AdminProfilePage(),
+  // The dashboard gets a callback so its Quick Actions can switch tabs.
+  late final List<Widget> _pages = [
+    AdminDashboardPage(onOpenTab: _onTabSelected),
+    const UserManagementPage(),
+    const ListingsManagementPage(),
+    const ReportsPage(),
+    const BroadcastNotificationPage(),
+    const AdminProfilePage(),
   ];
 
   void _onTabSelected(int index) {
