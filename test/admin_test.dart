@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swap_it/core/theme/app_theme.dart';
 import 'package:swap_it/features/admin/admin_nav_wrapper.dart';
+import 'package:swap_it/features/admin/pages/reports_page.dart';
+import 'package:swap_it/features/admin/pages/user_management_page.dart';
 import 'package:swap_it/features/auth/sign_in_page.dart';
 import 'package:swap_it/main.dart';
 
@@ -103,7 +105,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Reports Page'));
     await tester.pumpAndSettle();
-    expect(find.text('Reports Page'), findsOneWidget);
+    expect(find.text('Reports & Moderation'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Broadcast Notification'));
     await tester.pumpAndSettle();
@@ -145,5 +147,119 @@ void main() {
     await tester.tap(find.text('Log Out').last);
     await tester.pumpAndSettle();
     expect(find.byType(SignInPage), findsOneWidget);
+  });
+
+  testWidgets('User Management searches, updates status and deletes',
+      (tester) async {
+    _usePhoneSize(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const UserManagementPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('5 Total Users'), findsOneWidget);
+
+    // Filter by status, then clear it
+    await tester.tap(find.byTooltip('Filter by Account Status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Suspended').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Inspect'), findsOneWidget);
+    expect(find.text('Devon Brooks'), findsOneWidget);
+    await tester.tap(find.byTooltip('Filter by Account Status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Inspect'), findsNWidgets(5));
+
+    // Search by email, then inspect the only match
+    await tester.enterText(find.byType(TextField), 'maya.lin@');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inspect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Maya Lin'), findsNWidgets(2)); // card + inspector
+
+    // Change status
+    await tester.ensureVisible(find.text('Update Status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Suspended').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update Status'));
+    await tester.pumpAndSettle();
+    expect(find.text('@maya_r is now suspended'), findsOneWidget);
+
+    // Delete
+    await tester.ensureVisible(find.text('Delete Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 Total Users'), findsOneWidget);
+    expect(find.text('Maya Lin'), findsNothing);
+  });
+
+  testWidgets('Reports can be dismissed, suspended and deleted',
+      (tester) async {
+    _usePhoneSize(tester);
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.lightTheme, home: const ReportsPage()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('4 Pending'), findsOneWidget);
+    expect(find.text('REPORT INSPECTOR • REP-4092'), findsOneWidget);
+
+    Future<void> tapVisible(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    // Select the second report and dismiss it
+    await tapVisible('Leica M6 TTL 35mm Film Body');
+    expect(find.text('REPORT INSPECTOR • REP-4088'), findsOneWidget);
+    await tapVisible('Dismiss Report');
+    expect(find.text('3 Pending'), findsOneWidget);
+
+    // Cancelling keeps the report; confirming resolves it
+    await tapVisible('Suspend User');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 Pending'), findsOneWidget);
+    await tapVisible('Suspend User');
+    await tester.tap(find.text('Suspend'));
+    await tester.pumpAndSettle();
+    expect(find.text('All caught up'), findsOneWidget);
+
+    // Reported messages
+    await tapVisible('Reported Messages');
+    expect(
+      find.text('You are wasting my time, just accept it.'),
+      findsOneWidget,
+    );
+    await tapVisible('Delete User');
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 Pending'), findsOneWidget);
+  });
+
+  testWidgets('Admin user and report pages fit a narrow phone',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final page in const [UserManagementPage(), ReportsPage()]) {
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.lightTheme, home: page),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 }
