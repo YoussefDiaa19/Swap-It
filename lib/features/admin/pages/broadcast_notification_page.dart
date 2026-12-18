@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import '../../../core/theme/swap_colors.dart';
 
 /// Admin "Broadcast Notification" page (tab 4 of [AdminNavWrapper]).

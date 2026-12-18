@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import '../../core/theme/swap_colors.dart';
 import 'pages/admin_dashboard_page.dart';
 import 'pages/admin_profile_page.dart';
