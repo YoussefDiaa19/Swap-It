@@ -1,44 +1,20 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/supabase_config.dart';
+import '../../../core/services/push_notification_service.dart';
+import '../../../core/state/provider_ext.dart';
 import '../../../core/theme/swap_colors.dart';
 
 /// Admin "Broadcast Notification" page (tab 4 of [AdminNavWrapper]).
 ///
-/// Lets an admin compose a platform-wide alert:
-///  * pick the audience (with estimated reach),
-///  * pick the notification type,
-///  * write a title + message (with a live push-notification preview),
-///  * choose delivery channels (push / in-app inbox / email),
-///  * send now or schedule for later.
-///
-/// Sent and scheduled broadcasts appear under "Recent broadcasts"; scheduled
-/// ones can be cancelled from their detail sheet.
-///
-/// Everything is local UI state for now. When the backend is connected,
-/// replace [_sendBroadcast] with an API call and load [_history] from the
-/// server.
+/// Sends immediate platform-wide alerts to all registered SwapIt users over
+/// real Push & In-App Inbox channels backed by `broadcast_notifications` and
+/// `user_notifications` in Supabase.
 class BroadcastNotificationPage extends StatefulWidget {
   const BroadcastNotificationPage({super.key});
 
   @override
   State<BroadcastNotificationPage> createState() =>
       _BroadcastNotificationPageState();
-}
-
-// ---------------------------------------------------------------------------
-// Data
-// ---------------------------------------------------------------------------
-
-enum _Audience {
-  allUsers('All users', 'Everyone with a SwapIt account', 24892),
-  verifiedTraders('Verified traders', 'Users who passed ID verification', 15310),
-  activeTraders('Active traders', 'Made or received an offer in 30 days', 9846),
-  newUsers('New users', 'Joined in the last 7 days', 1284);
-
-  final String label;
-  final String description;
-  final int reach;
-
-  const _Audience(this.label, this.description, this.reach);
 }
 
 enum _BroadcastType {
@@ -54,9 +30,8 @@ enum _BroadcastType {
 }
 
 enum _Channel {
-  push('Push', Icons.notifications_active_outlined),
-  inApp('In-app inbox', Icons.inbox_outlined),
-  email('Email', Icons.mail_outline_rounded);
+  push('Push Notification', Icons.notifications_active_outlined),
+  inApp('In-app inbox', Icons.inbox_outlined);
 
   final String label;
   final IconData icon;
@@ -65,32 +40,25 @@ enum _Channel {
 }
 
 class _BroadcastRecord {
+  final String? id;
   final String title;
   final String message;
   final _BroadcastType type;
-  final _Audience audience;
+  final int recipientCount;
   final Set<_Channel> channels;
-
-  /// When it was sent, or when it is scheduled to go out.
   final DateTime time;
-  final bool scheduled;
-
-  /// Percentage of recipients who opened it (sent broadcasts only).
-  final double? openRate;
 
   const _BroadcastRecord({
+    this.id,
     required this.title,
     required this.message,
     required this.type,
-    required this.audience,
+    required this.recipientCount,
     required this.channels,
     required this.time,
-    required this.scheduled,
-    this.openRate,
   });
 }
 
-/// 24892 -> "24,892"
 String _fmt(int value) {
   final digits = value.abs().toString();
   final buffer = StringBuffer(value < 0 ? '-' : '');
@@ -103,21 +71,11 @@ String _fmt(int value) {
 
 String _relativeTime(DateTime time) {
   final diff = DateTime.now().difference(time);
-  if (diff.isNegative) {
-    final ahead = diff.abs();
-    if (ahead.inMinutes < 60) return 'in ${ahead.inMinutes.clamp(1, 59)} min';
-    if (ahead.inHours < 24) return 'in ${ahead.inHours}h';
-    return 'in ${ahead.inDays}d';
-  }
   if (diff.inMinutes < 1) return 'just now';
   if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
   if (diff.inHours < 24) return '${diff.inHours}h ago';
   return '${diff.inDays}d ago';
 }
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 
 class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
   static const int _titleMax = 60;
@@ -127,54 +85,92 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
   final _titleController = TextEditingController();
   final _messageController = TextEditingController();
 
-  _Audience _audience = _Audience.allUsers;
   _BroadcastType _type = _BroadcastType.announcement;
   final Set<_Channel> _channels = {_Channel.push, _Channel.inApp};
-  bool _scheduleLater = false;
-  DateTime? _scheduledFor;
   bool _sending = false;
+  int _allUsersCount = 0;
 
-  late final List<_BroadcastRecord> _history = [
-    _BroadcastRecord(
-      title: 'Scheduled maintenance tonight',
-      message:
-          'SwapIt will be unavailable from 2:00 to 3:00 AM while we upgrade our servers.',
-      type: _BroadcastType.maintenance,
-      audience: _Audience.allUsers,
-      channels: {_Channel.push, _Channel.inApp},
-      time: DateTime.now().add(const Duration(hours: 5)),
-      scheduled: true,
-    ),
-    _BroadcastRecord(
-      title: 'Meet in safe public places',
-      message:
-          'Always complete swaps in busy public places and never share payment details in chat.',
-      type: _BroadcastType.safety,
-      audience: _Audience.activeTraders,
-      channels: {_Channel.push, _Channel.inApp, _Channel.email},
-      time: DateTime.now().subtract(const Duration(days: 2)),
-      scheduled: false,
-      openRate: 61.4,
-    ),
-    _BroadcastRecord(
-      title: 'Welcome to SwapIt!',
-      message:
-          'Finish your profile and list your first item to start swapping today.',
-      type: _BroadcastType.announcement,
-      audience: _Audience.newUsers,
-      channels: {_Channel.push, _Channel.inApp},
-      time: DateTime.now().subtract(const Duration(days: 6)),
-      scheduled: false,
-      openRate: 48.9,
-    ),
-  ];
+  late final List<_BroadcastRecord> _history = SupabaseConfig.isInitialized
+      ? []
+      : [
+          _BroadcastRecord(
+            title: 'Meet in safe public places',
+            message:
+                'Always complete swaps in busy public places and never share payment details in chat.',
+            type: _BroadcastType.safety,
+            recipientCount: 5,
+            channels: const {_Channel.push, _Channel.inApp},
+            time: DateTime.now().subtract(const Duration(days: 2)),
+          ),
+        ];
 
   @override
   void initState() {
     super.initState();
-    // Rebuild so the live preview follows the text fields.
     _titleController.addListener(_onTextChanged);
     _messageController.addListener(_onTextChanged);
+    if (SupabaseConfig.isInitialized) {
+      _loadBroadcastsFromSupabase();
+    } else {
+      _allUsersCount = 5;
+    }
+  }
+
+  Future<void> _loadBroadcastsFromSupabase() async {
+    final client = SupabaseConfig.clientOrNull;
+    if (client == null) return;
+    try {
+      final profileRows = await client.from('profiles').select('id') as List<dynamic>;
+      final rows = await client
+          .from('broadcast_notifications')
+          .select()
+          .eq('is_cancelled', false)
+          .order('created_at', ascending: false)
+          .limit(30) as List<dynamic>;
+
+      final count = profileRows.length;
+      final loaded = <_BroadcastRecord>[];
+      for (final raw in rows) {
+        final r = raw as Map<String, dynamic>;
+        final typeStr = r['broadcast_type'] as String? ?? 'announcement';
+        final bType = _BroadcastType.values.firstWhere(
+          (t) => t.name == typeStr,
+          orElse: () => _BroadcastType.announcement,
+        );
+        final rawCh = (r['channels'] as List<dynamic>? ?? const ['push'])
+            .map((e) => e.toString())
+            .toSet();
+        final chSet = <_Channel>{};
+        if (rawCh.contains('push')) chSet.add(_Channel.push);
+        if (rawCh.contains('inApp') || rawCh.contains('in_app')) {
+          chSet.add(_Channel.inApp);
+        }
+        if (chSet.isEmpty) chSet.add(_Channel.push);
+
+        loaded.add(
+          _BroadcastRecord(
+            id: r['id'].toString(),
+            title: r['title'] as String? ?? '',
+            message: r['message'] as String? ?? '',
+            type: bType,
+            recipientCount: count,
+            channels: chSet,
+            time: DateTime.tryParse(r['created_at']?.toString() ?? '') ??
+                DateTime.now(),
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _allUsersCount = count;
+        _history
+          ..clear()
+          ..addAll(loaded);
+      });
+    } catch (e) {
+      debugPrint('Broadcast history load skipped: $e');
+    }
   }
 
   @override
@@ -192,8 +188,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// "Dec 16, 10:05 PM". Formatted by hand so it does not depend on
-  /// MaterialLocalizations.
   String _formatDateTime(DateTime time) {
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -205,30 +199,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
     return '${months[time.month - 1]} ${time.day}, $hour12:$minute $period';
   }
 
-  Future<void> _pickSchedule() async {
-    final now = DateTime.now();
-    final initial = _scheduledFor ?? now.add(const Duration(hours: 1));
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 90)),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null || !mounted) return;
-    final picked =
-        DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    if (!picked.isAfter(DateTime.now())) {
-      _snack('Pick a time in the future.');
-      return;
-    }
-    setState(() => _scheduledFor = picked);
-  }
-
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -236,29 +206,14 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
       _snack('Choose at least one delivery channel.');
       return;
     }
-    if (_scheduleLater) {
-      final when = _scheduledFor;
-      if (when == null) {
-        _snack('Pick a date and time for the broadcast.');
-        return;
-      }
-      if (!when.isAfter(DateTime.now())) {
-        _snack('The scheduled time has passed. Pick a new one.');
-        return;
-      }
-    }
 
+    final reachText =
+        '${_fmt(_allUsersCount)} registered user${_allUsersCount == 1 ? '' : 's'}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(_scheduleLater ? 'Schedule broadcast?' : 'Send broadcast?'),
-        content: Text(
-          '"${_titleController.text.trim()}" will be sent to '
-          '${_fmt(_audience.reach)} ${_audience.label.toLowerCase()} via '
-          '${_channels.map((c) => c.label.toLowerCase()).join(', ')}'
-          '${_scheduleLater ? ' on ${_formatDateTime(_scheduledFor!)}' : ' right now'}.'
-          '${_scheduleLater ? '' : '\n\nThis cannot be undone.'}',
-        ),
+        title: const Text('Send broadcast?'),
+        content: Text('Deliver "${_titleController.text.trim()}" to $reachText?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -266,8 +221,7 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.ink),
-            child: Text(_scheduleLater ? 'Schedule' : 'Send'),
+            child: const Text('Send'),
           ),
         ],
       ),
@@ -278,35 +232,99 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
 
   Future<void> _sendBroadcast() async {
     setState(() => _sending = true);
-    // Simulated request until the backend is connected.
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+
+    final title = _titleController.text.trim();
+    final message = _messageController.text.trim();
+    String? insertedId;
+    int actualRecipientCount = _allUsersCount;
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        final channelKeys = _channels.map((c) {
+          return switch (c) {
+            _Channel.push => 'push',
+            _Channel.inApp => 'in_app',
+          };
+        }).toList();
+
+        final row = await client
+            .from('broadcast_notifications')
+            .insert({
+              if (client.auth.currentUser?.id != null)
+                'admin_id': client.auth.currentUser!.id,
+              'title': title,
+              'message': message,
+              'broadcast_type': _type.name,
+              'audience': 'all_users',
+              'channels': channelKeys,
+              'is_scheduled': false,
+            })
+            .select('id')
+            .single();
+        insertedId = row['id']?.toString();
+
+        final profiles = await client.from('profiles').select('id') as List<dynamic>;
+        final targetIds = profiles
+            .map((raw) => (raw as Map<String, dynamic>)['id']?.toString())
+            .whereType<String>()
+            .toList();
+
+        actualRecipientCount = targetIds.length;
+        if (targetIds.isNotEmpty) {
+          final payload = targetIds
+              .map(
+                (uid) => {
+                  'user_id': uid,
+                  'broadcast_id': ?insertedId,
+                  'title': title,
+                  'body': message,
+                },
+              )
+              .toList();
+          await client.from('user_notifications').insert(payload);
+        }
+
+        if (mounted) {
+          await maybeRead<PushNotificationService>(context)?.showLocalNotification(
+            id: insertedId != null ? 'bc_$insertedId' : null,
+            title: title,
+            body: message,
+            type: 'broadcast',
+          );
+        }
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _sending = false);
+        _snack('Broadcast failed: $e');
+        return;
+      }
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+
     if (!mounted) return;
 
     final record = _BroadcastRecord(
-      title: _titleController.text.trim(),
-      message: _messageController.text.trim(),
+      id: insertedId,
+      title: title,
+      message: message,
       type: _type,
-      audience: _audience,
+      recipientCount: actualRecipientCount,
       channels: Set.of(_channels),
-      time: _scheduleLater ? _scheduledFor! : DateTime.now(),
-      scheduled: _scheduleLater,
+      time: DateTime.now(),
     );
-    final wasScheduled = _scheduleLater;
 
-    // Cleared outside setState: the controller listeners call setState too.
     _titleController.clear();
     _messageController.clear();
     setState(() {
       _sending = false;
+      _allUsersCount = actualRecipientCount;
       _history.insert(0, record);
-      _scheduleLater = false;
-      _scheduledFor = null;
     });
     _formKey.currentState?.reset();
 
-    _snack(wasScheduled
-        ? 'Broadcast scheduled for ${_formatDateTime(record.time)}'
-        : 'Broadcast sent to ${_fmt(record.audience.reach)} users');
+    _snack('Broadcast sent to ${_fmt(actualRecipientCount)} user(s)');
   }
 
   void _openRecord(_BroadcastRecord record) {
@@ -336,7 +354,7 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                       ),
                     ),
                   ),
-                  _StatusPill(scheduled: record.scheduled),
+                  const _StatusPill(),
                 ],
               ),
               const SizedBox(height: 14),
@@ -352,44 +370,13 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
               _DetailRow('Type', record.type.label),
               _DetailRow(
                 'Audience',
-                '${record.audience.label} · ${_fmt(record.audience.reach)}',
+                'All users · ${_fmt(record.recipientCount)}',
               ),
               _DetailRow(
                 'Channels',
                 record.channels.map((c) => c.label).join(', '),
               ),
-              _DetailRow(
-                record.scheduled ? 'Scheduled for' : 'Sent',
-                _formatDateTime(record.time),
-              ),
-              if (record.openRate != null)
-                _DetailRow(
-                    'Open rate', '${record.openRate!.toStringAsFixed(1)}%'),
-              if (record.scheduled) ...[
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: SwapColors.danger,
-                      side: const BorderSide(color: SwapColors.border),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      setState(() => _history.remove(record));
-                      _snack('Scheduled broadcast cancelled');
-                    },
-                    child: const Text(
-                      'Cancel scheduled broadcast',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ],
+              _DetailRow('Sent', _formatDateTime(record.time)),
             ],
           ),
         ),
@@ -427,7 +414,7 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
       body: SafeArea(
         child: Column(
           children: [
-            const _AdminHeader(),
+            _AdminHeader(onRefresh: _loadBroadcastsFromSupabase),
             Expanded(
               child: GestureDetector(
                 onTap: () => FocusScope.of(context).unfocus(),
@@ -438,7 +425,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                     children: [
-                      // ---- Title ----
                       const Text(
                         'Broadcast Notification',
                         style: TextStyle(
@@ -450,24 +436,63 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                       ),
                       const SizedBox(height: 2),
                       const Text(
-                        'Send platform-wide alerts to SwapIt users',
+                        'Send real-time alerts to all SwapIt users',
                         style: TextStyle(fontSize: 13, color: SwapColors.muted),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Audience card (All Users with real live user count)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: SwapColors.fill,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: SwapColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.groups_outlined,
+                              size: 22,
+                              color: SwapColors.ink,
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'All Users',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: SwapColors.ink,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Delivered to everyone with a SwapIt account',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: SwapColors.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              _fmt(_allUsersCount),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: SwapColors.ink,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 20),
 
-                      // ---- Audience ----
-                      const _SectionTitle('Audience'),
-                      for (final audience in _Audience.values) ...[
-                        _AudienceTile(
-                          audience: audience,
-                          selected: audience == _audience,
-                          onTap: () => setState(() => _audience = audience),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      const SizedBox(height: 12),
-
-                      // ---- Type ----
                       const _SectionTitle('Type'),
                       Wrap(
                         spacing: 8,
@@ -484,7 +509,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                       ),
                       const SizedBox(height: 20),
 
-                      // ---- Content ----
                       const _SectionTitle('Title'),
                       TextFormField(
                         controller: _titleController,
@@ -509,7 +533,8 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                         maxLines: 6,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: _inputDecoration(
-                            'Write what users should know...'),
+                          'Write what users should know...',
+                        ),
                         validator: (value) {
                           final text = value?.trim() ?? '';
                           if (text.isEmpty) return 'Enter a message';
@@ -519,7 +544,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                       ),
                       const SizedBox(height: 12),
 
-                      // ---- Channels ----
                       const _SectionTitle('Delivery channels'),
                       Wrap(
                         spacing: 8,
@@ -545,83 +569,13 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                           child: Text(
                             'Choose at least one channel',
                             style: TextStyle(
-                                fontSize: 12, color: SwapColors.danger),
+                              fontSize: 12,
+                              color: SwapColors.danger,
+                            ),
                           ),
                         ),
                       const SizedBox(height: 20),
 
-                      // ---- Timing ----
-                      const _SectionTitle('When'),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _SegmentButton(
-                              label: 'Send now',
-                              selected: !_scheduleLater,
-                              onTap: () =>
-                                  setState(() => _scheduleLater = false),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SegmentButton(
-                              label: 'Schedule',
-                              selected: _scheduleLater,
-                              onTap: () {
-                                setState(() => _scheduleLater = true);
-                                if (_scheduledFor == null) _pickSchedule();
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_scheduleLater) ...[
-                        const SizedBox(height: 10),
-                        Material(
-                          color: SwapColors.fill,
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: _pickSchedule,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 14),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.event_outlined,
-                                      size: 20, color: SwapColors.ink),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      _scheduledFor == null
-                                          ? 'Pick date & time'
-                                          : _formatDateTime(_scheduledFor!),
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: _scheduledFor == null
-                                            ? SwapColors.subtle
-                                            : SwapColors.ink,
-                                      ),
-                                    ),
-                                  ),
-                                  const Text(
-                                    'Change',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: SwapColors.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-
-                      // ---- Preview ----
                       const _SectionTitle('Preview'),
                       _NotificationPreview(
                         type: _type,
@@ -631,24 +585,8 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                             : message,
                         isPlaceholder: title.isEmpty && message.isEmpty,
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.groups_outlined,
-                              size: 15, color: SwapColors.muted),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Estimated reach: ${_fmt(_audience.reach)} users',
-                              style: const TextStyle(
-                                  fontSize: 12, color: SwapColors.muted),
-                            ),
-                          ),
-                        ],
-                      ),
                       const SizedBox(height: 18),
 
-                      // ---- Send ----
                       SizedBox(
                         width: double.infinity,
                         height: 52,
@@ -672,18 +610,9 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : Icon(
-                                  _scheduleLater
-                                      ? Icons.schedule_send_outlined
-                                      : Icons.send_rounded,
-                                  size: 18,
-                                ),
+                              : const Icon(Icons.send_rounded, size: 18),
                           label: Text(
-                            _sending
-                                ? 'Sending...'
-                                : _scheduleLater
-                                    ? 'Schedule Broadcast'
-                                    : 'Send Broadcast',
+                            _sending ? 'Sending...' : 'Send Broadcast',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -693,7 +622,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                       ),
                       const SizedBox(height: 28),
 
-                      // ---- History ----
                       Row(
                         children: [
                           const Expanded(
@@ -709,7 +637,9 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                           Text(
                             '${_history.length} total',
                             style: const TextStyle(
-                                fontSize: 11, color: SwapColors.muted),
+                              fontSize: 11,
+                              color: SwapColors.muted,
+                            ),
                           ),
                         ],
                       ),
@@ -721,7 +651,9 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                             child: Text(
                               'No broadcasts yet',
                               style: TextStyle(
-                                  fontSize: 13, color: SwapColors.muted),
+                                fontSize: 13,
+                                color: SwapColors.muted,
+                              ),
                             ),
                           ),
                         )
@@ -746,29 +678,32 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Widgets
-// ---------------------------------------------------------------------------
-
-/// "⇄ SwapIt Admin" bar pinned at the top of the page.
 class _AdminHeader extends StatelessWidget {
-  const _AdminHeader();
+  final VoidCallback onRefresh;
+
+  const _AdminHeader({required this.onRefresh});
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
       child: Row(
         children: [
-          Icon(Icons.swap_horiz_rounded, size: 22, color: SwapColors.ink),
-          SizedBox(width: 6),
-          Text(
+          const Icon(Icons.swap_horiz_rounded, size: 22, color: SwapColors.ink),
+          const SizedBox(width: 6),
+          const Text(
             'SwapIt Admin',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
               color: SwapColors.ink,
             ),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Refresh Broadcasts',
+            icon: const Icon(Icons.refresh_rounded, size: 20),
+            onPressed: onRefresh,
           ),
         ],
       ),
@@ -816,81 +751,6 @@ class _IconBox extends StatelessWidget {
   }
 }
 
-class _AudienceTile extends StatelessWidget {
-  final _Audience audience;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _AudienceTile({
-    required this.audience,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: selected ? SwapColors.ink : SwapColors.border,
-          width: selected ? 1.5 : 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-          child: Row(
-            children: [
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                size: 20,
-                color: selected ? SwapColors.ink : SwapColors.subtle,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      audience.label,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      audience.description,
-                      style: const TextStyle(
-                          fontSize: 11, color: SwapColors.muted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _fmt(audience.reach),
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: SwapColors.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SelectChip extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -902,8 +762,8 @@ class _SelectChip extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.selected,
-    required this.onTap,
     this.showCheck = false,
+    required this.onTap,
   });
 
   @override
@@ -942,44 +802,6 @@ class _SelectChip extends StatelessWidget {
   }
 }
 
-class _SegmentButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SegmentButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? SwapColors.ink : SwapColors.fill,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : SwapColors.inkSoft,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Mimics how the push notification will look on a phone lock screen.
 class _NotificationPreview extends StatelessWidget {
   final _BroadcastType type;
   final String title;
@@ -1012,17 +834,16 @@ class _NotificationPreview extends StatelessWidget {
               color: SwapColors.ink,
               borderRadius: BorderRadius.circular(9),
             ),
-            child: const Icon(Icons.swap_horiz_rounded,
-                size: 20, color: Colors.white),
+            child: Icon(type.icon, size: 19, color: Colors.white),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                const Row(
                   children: [
-                    const Text(
+                    Text(
                       'SwapIt',
                       style: TextStyle(
                         fontSize: 11,
@@ -1030,16 +851,8 @@ class _NotificationPreview extends StatelessWidget {
                         color: SwapColors.muted,
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Icon(type.icon, size: 12, color: SwapColors.muted),
-                    const SizedBox(width: 3),
+                    Spacer(),
                     Text(
-                      type.label,
-                      style: const TextStyle(
-                          fontSize: 11, color: SwapColors.muted),
-                    ),
-                    const Spacer(),
-                    const Text(
                       'now',
                       style: TextStyle(fontSize: 11, color: SwapColors.subtle),
                     ),
@@ -1078,25 +891,22 @@ class _NotificationPreview extends StatelessWidget {
 }
 
 class _StatusPill extends StatelessWidget {
-  final bool scheduled;
-
-  const _StatusPill({required this.scheduled});
+  const _StatusPill();
 
   @override
   Widget build(BuildContext context) {
-    final color = scheduled ? SwapColors.warning : SwapColors.success;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: SwapColors.success.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        scheduled ? 'Scheduled' : 'Sent',
+      child: const Text(
+        'Sent',
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: color,
+          color: SwapColors.success,
         ),
       ),
     );
@@ -1116,12 +926,8 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final details = [
-      record.audience.label,
-      '${_fmt(record.audience.reach)} users',
-      if (record.openRate != null)
-        '${record.openRate!.toStringAsFixed(0)}% opened',
-    ].join(' · ');
+    final details =
+        'All users · ${_fmt(record.recipientCount)} user${record.recipientCount == 1 ? '' : 's'}';
 
     return Material(
       color: Colors.white,
@@ -1158,7 +964,9 @@ class _HistoryTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 11, color: SwapColors.muted),
+                        fontSize: 11,
+                        color: SwapColors.muted,
+                      ),
                     ),
                   ],
                 ),
@@ -1167,12 +975,14 @@ class _HistoryTile extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _StatusPill(scheduled: record.scheduled),
+                  const _StatusPill(),
                   const SizedBox(height: 4),
                   Text(
                     timeLabel,
                     style: const TextStyle(
-                        fontSize: 11, color: SwapColors.subtle),
+                      fontSize: 11,
+                      color: SwapColors.subtle,
+                    ),
                   ),
                 ],
               ),

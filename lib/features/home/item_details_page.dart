@@ -1,7 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/config/supabase_config.dart';
+import '../../core/services/push_notification_service.dart';
+import '../../core/state/auth_provider.dart';
+import '../../core/state/chat_provider.dart';
+import '../../core/state/listings_provider.dart';
+import '../../core/state/provider_ext.dart';
 import '../../core/theme/swap_colors.dart';
 import '../../core/widgets/report_sheet.dart';
 import '../../core/widgets/user_avatar.dart';
+import '../auth/sign_in_page.dart';
+import '../chat/screens/chat_room_screen.dart';
+import '../create_listing/create_listing_page.dart';
+import '../profile/models/my_listing.dart';
 import 'models/swap_item.dart';
 import 'widgets/swap_item_image.dart';
 
@@ -39,7 +50,36 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     _isFavorite = widget.item.isFavorite;
   }
 
-  void _onProposeSwapTap() {
+  bool get _isOwnListing {
+    final auth = maybeRead<AuthProvider>(context);
+    if (auth == null || auth.isGuest) return false;
+    final uid = auth.currentUserId;
+    if (uid != null && widget.item.ownerId != null) {
+      return widget.item.ownerId == uid;
+    }
+    return '@${auth.currentUser.username}'.toLowerCase() ==
+        widget.item.ownerUsername.toLowerCase();
+  }
+
+  Future<bool> _ensureSignedIn() async {
+    final auth = maybeRead<AuthProvider>(context);
+    if (auth == null || !auth.isGuest) return true;
+    final ok = await showSignInSheet(context);
+    return ok == true && mounted && !auth.isGuest;
+  }
+
+  Future<void> _onProposeSwapTap() async {
+    if (!await _ensureSignedIn()) return;
+    if (!mounted) return;
+
+    final listingsProvider = maybeRead<ListingsProvider>(context);
+    final activeOwned = (listingsProvider?.myListings ??
+            (SupabaseConfig.isInitialized ? const <MyListing>[] : mockMyListings))
+        .where((l) => l.status == ListingStatus.active)
+        .map((l) => l.item)
+        .toList();
+    SwapItem? selectedOffer = activeOwned.isNotEmpty ? activeOwned.first : null;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -47,126 +87,253 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE5E7EB),
-                  borderRadius: BorderRadius.circular(2),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E7EB),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                const Icon(
-                  Icons.swap_horiz_rounded,
-                  color: Color(0xFF111827),
-                  size: 24,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Propose a Swap',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF111827),
-                      ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Select an item from your listed belongings to offer to ${widget.item.ownerUsername} for their ${widget.item.title}.',
-              style: const TextStyle(
-                fontSize: 13,
-                color: Color(0xFF6B7280),
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF9FAFB),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: Row(
+              const SizedBox(height: 18),
+              Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.add_circle_outline_rounded,
-                      color: Color(0xFF4B5563),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Choose from "My Listed Items"',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF111827),
-                      ),
-                    ),
-                  ),
                   const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Color(0xFF9CA3AF),
+                    Icons.swap_horiz_rounded,
+                    color: Color(0xFF111827),
+                    size: 24,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Propose a Swap',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF111827),
+                        ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF111827),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Swap proposal initiated for ${widget.item.title}!'),
-                      duration: const Duration(seconds: 2),
-                      backgroundColor: const Color(0xFF111827),
-                    ),
-                  );
-                },
-                child: const Text(
-                  'Continue with Proposal',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              const SizedBox(height: 8),
+              Text(
+                'Select an item from your listed belongings to offer to ${widget.item.ownerUsername} for their ${widget.item.title}.',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF6B7280),
+                  height: 1.4,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              const Text(
+                'Choose from "My Listed Items"',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF374151),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (activeOwned.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAFB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: const Text(
+                    'No active listings yet. Create a listing first or send a direct swap message.',
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 200),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: activeOwned.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) {
+                      final owned = activeOwned[index];
+                      final isSelected = selectedOffer?.id == owned.id;
+                      return InkWell(
+                        onTap: () =>
+                            setSheetState(() => selectedOffer = owned),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFFF3F4F6)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFF111827)
+                                  : const Color(0xFFE5E7EB),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              SwapItemImage(
+                                imageUrl: owned.imageUrl,
+                                width: 42,
+                                height: 42,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      owned.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF111827),
+                                      ),
+                                    ),
+                                    Text(
+                                      owned.condition,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFF6B7280),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                isSelected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                color: isSelected
+                                    ? const Color(0xFF111827)
+                                    : const Color(0xFF9CA3AF),
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF111827),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                    onPressed: activeOwned.isEmpty
+                        ? null
+                        : () => _openChatFromProposal(
+                              ctx,
+                              offeredItem: selectedOffer,
+                            ),
+                    child: const Text(
+                      'Continue with Proposal',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF111827),
+                      side: const BorderSide(color: Color(0xFFE5E7EB)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () =>
+                        _openChatFromProposal(ctx, offeredItem: null),
+                    child: const Text(
+                      'Chat First (No Offer Yet)',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _openChatFromProposal(
+    BuildContext sheetCtx, {
+    required SwapItem? offeredItem,
+  }) async {
+    Navigator.pop(sheetCtx);
+    final chatProvider = maybeRead<ChatProvider>(context);
+    final authProvider = maybeRead<AuthProvider>(context);
+    final pushService = maybeRead<PushNotificationService>(context);
+    if (chatProvider != null) {
+      final conversation = await chatProvider.startOrOpenSwapChat(
+        widget.item,
+        offeredItem: offeredItem,
+        pushService: pushService,
+        senderName: authProvider?.currentUser.fullName,
+      );
+      if (!mounted) return;
+      if (conversation == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFDC2626),
+            content: Text(
+              chatProvider.errorMessage ?? 'Unable to start swap chat.',
+            ),
+          ),
+        );
+        return;
+      }
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatRoomScreen(conversation: conversation),
+        ),
+      ).then((updated) {
+        if (updated != null) {
+          chatProvider.updateConversation(updated);
+        }
+      });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Swap proposal initiated for ${widget.item.title}!',
+          ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: const Color(0xFF111827),
+        ),
+      );
+    }
   }
 
   @override
@@ -399,9 +566,15 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               GestureDetector(
-                onTap: () {
+                onTap: () async {
+                  final text =
+                      'Check out ${item.title} (${item.condition}) on SwapIt by ${item.ownerUsername}';
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Item link copied to clipboard!')),
+                    const SnackBar(
+                      content: Text('Listing details copied to clipboard!'),
+                    ),
                   );
                 },
                 child: const Padding(
@@ -423,31 +596,63 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                 onSelected: (value) {
                   if (value == 'report') {
                     _onReportListingTap();
+                  } else if (value == 'edit') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            CreateListingPage(existingItem: widget.item),
+                      ),
+                    );
                   }
                 },
-                itemBuilder: (context) => const [
-                  PopupMenuItem<String>(
-                    value: 'report',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.flag_outlined,
-                          size: 18,
-                          color: SwapColors.danger,
+                itemBuilder: (context) => _isOwnListing
+                    ? const [
+                        PopupMenuItem<String>(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: Color(0xFF111827),
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Edit Listing',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF111827),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Report Listing',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: SwapColors.danger,
+                      ]
+                    : const [
+                        PopupMenuItem<String>(
+                          value: 'report',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.flag_outlined,
+                                size: 18,
+                                color: SwapColors.danger,
+                              ),
+                              SizedBox(width: 10),
+                              Text(
+                                'Report Listing',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: SwapColors.danger,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
                 child: const Padding(
                   padding: EdgeInsets.only(left: 6),
                   child: Icon(
@@ -464,8 +669,11 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     );
   }
 
-  Future<void> _onReportListingTap() {
-    return showReportSheet(
+  Future<void> _onReportListingTap() async {
+    if (!await _ensureSignedIn()) return;
+    if (!mounted) return;
+    final listings = maybeRead<ListingsProvider>(context);
+    final submission = await showReportSheet(
       context,
       title: 'Report Listing',
       subtitle: 'Tell us why you are reporting "${widget.item.title}".',
@@ -480,6 +688,22 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
       successMessage:
           'Listing reported successfully. Our safety team will review it.',
     );
+    if (submission != null) {
+      final rLower = submission.reason.toLowerCase();
+      final severe = rLower.contains('scam') ||
+          rLower.contains('prohibited') ||
+          rLower.contains('fraud');
+      await listings?.submitReport(
+        reportType: 'listing',
+        listingId: widget.item.id,
+        reportedUserId: widget.item.ownerId,
+        reportedHandle: widget.item.ownerUsername,
+        reason: submission.reason,
+        subject: widget.item.title,
+        details: submission.details,
+        isSevere: severe,
+      );
+    }
   }
 
   /// Dark background hero photo card with Verified Gear, Magnification tag,
@@ -837,9 +1061,22 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
           ),
           GestureDetector(
             onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('SwapIt Escrow: All trades are physically inspected before release.'),
+              showDialog<void>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('SwapIt Escrow Guarantee'),
+                  content: const Text(
+                    'Every SwapIt trade is protected step-by-step:\n\n'
+                    '1. Agree on swap terms inside protected SwapIt chat.\n'
+                    '2. Verify item condition & serial details before meetup or dispatch.\n'
+                    '3. Confirm release only after both traders verify the exchange.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Got it'),
+                    ),
+                  ],
                 ),
               );
             },
@@ -939,30 +1176,144 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
 
           const SizedBox(width: 8),
 
-          // View Profile Outlined Button
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
+          if (!_isOwnListing)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: const Size(0, 32),
+                side: const BorderSide(color: Color(0xFFE5E7EB), width: 1),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () {
+                final allFeed = maybeRead<ListingsProvider>(context)?.feedItems ??
+                    const <SwapItem>[];
+                final ownerItems = allFeed
+                    .where(
+                      (i) => i.ownerUsername.toLowerCase() ==
+                          item.ownerUsername.toLowerCase(),
+                    )
+                    .toList();
+                showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: Colors.white,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  ),
+                  builder: (ctx) => SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              UserAvatar(imageUrl: item.ownerAvatarUrl, size: 48),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.ownerName,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${item.ownerUsername} · ${item.memberSince}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: Color(0xFF6B7280),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (item.isProOwner)
+                                const Chip(
+                                  label: Text('Verified', style: TextStyle(fontSize: 11)),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Rating: ${item.ownerRating.toStringAsFixed(1)} ★  ·  '
+                            '${item.ownerSwapsCount} completed swaps  ·  '
+                            '${ownerItems.length} active listing(s)',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (ownerItems.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Active Listings',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF6B7280),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            ...ownerItems.take(3).map(
+                              (other) => ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(other.title),
+                                subtitle: Text('${other.condition} · ${other.category}'),
+                                trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  if (other.id != item.id) {
+                                    Navigator.pushReplacement(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ItemDetailsPage(item: other),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text(
+                'View Profile',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF111827),
+                ),
+              ),
+            )
+          else
+            Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 32),
-              side: const BorderSide(color: Color(0xFFE5E7EB), width: 1),
-              shape: RoundedRectangleBorder(
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
                 borderRadius: BorderRadius.circular(8),
               ),
-            ),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Opening ${item.ownerUsername}\'s full profile')),
-              );
-            },
-            child: const Text(
-              'View Profile',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF111827),
+              child: const Text(
+                'Your Listing',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF6B7280),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -970,6 +1321,11 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
 
   /// Sticky Bottom Action Bar with Heart and Propose a Swap button
   Widget _buildBottomActionBar() {
+    final listings = maybeWatch<ListingsProvider>(context);
+    final isFav = listings != null
+        ? (listings.findById(widget.item.id)?.isFavorite ?? _isFavorite)
+        : _isFavorite;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -991,14 +1347,20 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
           children: [
             // Heart Favorite Button
             GestureDetector(
-              onTap: () {
-                setState(() {
-                  _isFavorite = !_isFavorite;
-                });
+              onTap: () async {
+                if (!await _ensureSignedIn()) return;
+                if (!mounted) return;
+                if (listings != null) {
+                  await listings.toggleFavorite(widget.item.id);
+                } else {
+                  setState(() => _isFavorite = !_isFavorite);
+                }
+                if (!mounted) return;
+                final nextFav = listings != null ? !isFav : _isFavorite;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      _isFavorite ? 'Saved to Favorites' : 'Removed from Favorites',
+                      nextFav ? 'Saved to Favorites' : 'Removed from Favorites',
                     ),
                     duration: const Duration(seconds: 1),
                   ),
@@ -1013,8 +1375,8 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                   border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
                 ),
                 child: Icon(
-                  _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                  color: _isFavorite ? const Color(0xFFDC2626) : const Color(0xFF111827),
+                  isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  color: isFav ? const Color(0xFFDC2626) : const Color(0xFF111827),
                   size: 22,
                 ),
               ),
@@ -1022,7 +1384,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
 
             const SizedBox(width: 12),
 
-            // Prominent "Propose a Swap" Button
+            // Prominent "Propose a Swap" Button (disabled on your own listing)
             Expanded(
               child: SizedBox(
                 height: 50,
@@ -1030,24 +1392,27 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF111827),
                     foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFFE5E7EB),
+                    disabledForegroundColor: const Color(0xFF6B7280),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: _onProposeSwapTap,
-                  child: const Row(
+                  onPressed: _isOwnListing ? null : _onProposeSwapTap,
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        Icons.swap_horiz_rounded,
+                        _isOwnListing
+                            ? Icons.inventory_2_outlined
+                            : Icons.swap_horiz_rounded,
                         size: 20,
-                        color: Colors.white,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
-                        'Propose a Swap',
-                        style: TextStyle(
+                        _isOwnListing ? 'Your Listing' : 'Propose a Swap',
+                        style: const TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.2,

@@ -1,7 +1,9 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Reusable item image component that handles network loading gracefully
-/// and falls back to a clean minimalist graphic placeholder if offline or loading.
+/// Reusable item image component supporting network URLs, local camera/gallery
+/// file paths, and a clean placeholder fallback.
 class SwapItemImage extends StatelessWidget {
   final String imageUrl;
   final BoxFit fit;
@@ -45,9 +47,15 @@ class SwapItemImage extends StatelessWidget {
             ),
           );
         },
-        errorBuilder: (context, error, stackTrace) {
-          return _buildFallback();
-        },
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      );
+    } else if (imageUrl.isNotEmpty && !kIsWeb && File(imageUrl).existsSync()) {
+      imageWidget = Image.file(
+        File(imageUrl),
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
       );
     } else {
       imageWidget = _buildFallback();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/theme/swap_colors.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../home/models/mock_swap_items.dart';
@@ -24,10 +25,13 @@ enum _SwapActivity {
 
 /// An account as the admin sees it. [status] is the only editable field.
 class _ManagedUser {
+  final String? id;
   final String name;
   final String handle;
   final String email;
   final String? avatarUrl;
+  final String location;
+  final String bio;
   final String joined;
   final int swaps;
   final int activeSwaps;
@@ -35,10 +39,13 @@ class _ManagedUser {
   _AccountStatus status;
 
   _ManagedUser({
+    this.id,
     required this.name,
     required this.handle,
     required this.email,
     this.avatarUrl,
+    this.location = '',
+    this.bio = '',
     required this.joined,
     required this.swaps,
     required this.activeSwaps,
@@ -137,13 +144,94 @@ class UserManagementPage extends StatefulWidget {
 }
 
 class _UserManagementPageState extends State<UserManagementPage> {
-  final _inspectorKey = GlobalKey();
-  final List<_ManagedUser> _users = _mockUsers();
+  late final List<_ManagedUser> _users =
+      SupabaseConfig.isInitialized ? [] : _mockUsers();
 
   String _query = '';
   _AccountStatus? _statusFilter; // null = All
   _SwapActivity? _activityFilter; // null = All
-  late _ManagedUser? _selected = _users.first;
+  _ManagedUser? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    if (SupabaseConfig.isInitialized) {
+      _loadUsersFromSupabase();
+    }
+  }
+
+  Future<void> _loadUsersFromSupabase() async {
+    final client = SupabaseConfig.clientOrNull;
+    if (client == null) return;
+    try {
+      final profileRows = await client
+          .from('profiles')
+          .select()
+          .order('created_at', ascending: false) as List<dynamic>;
+      final listingRows = await client
+          .from('listings')
+          .select('owner_id, title, listing_status, moderation_status') as List<dynamic>;
+
+      final listingsByOwner = <String, List<(String, String)>>{};
+      for (final raw in listingRows) {
+        final l = raw as Map<String, dynamic>;
+        final ownerId = l['owner_id']?.toString() ?? '';
+        final title = l['title'] as String? ?? 'Item';
+        final st = l['moderation_status'] == 'rejected'
+            ? 'Hidden'
+            : (l['listing_status'] == 'swapped' ? 'Swapped' : 'Active');
+        listingsByOwner.putIfAbsent(ownerId, () => []).add((title, st));
+      }
+
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+
+      final loaded = <_ManagedUser>[];
+      for (final raw in profileRows) {
+        final p = raw as Map<String, dynamic>;
+        final uid = p['id'].toString();
+        final username = p['username'] as String? ?? 'user';
+        final dt = DateTime.tryParse(p['created_at'] as String? ?? '');
+        final joined = dt != null ? '${months[dt.month - 1]} ${dt.year}' : '2026';
+        final accStatus = switch (p['account_status'] as String?) {
+          'suspended' => _AccountStatus.suspended,
+          'pending' => _AccountStatus.pending,
+          _ => _AccountStatus.active,
+        };
+        final userListings = listingsByOwner[uid] ?? const [];
+        loaded.add(
+          _ManagedUser(
+            id: uid,
+            name: (p['full_name'] as String?)?.isNotEmpty == true
+                ? p['full_name'] as String
+                : username,
+            handle: username.startsWith('@') ? username : '@$username',
+            email: p['email'] as String? ?? '',
+            avatarUrl: p['avatar_url'] as String?,
+            location: p['location'] as String? ?? '',
+            bio: p['bio'] as String? ?? '',
+            joined: joined,
+            swaps: p['swaps_completed'] as int? ?? 0,
+            activeSwaps: userListings.where((l) => l.$2 == 'Active').length,
+            listings: userListings,
+            status: accStatus,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _users
+          ..clear()
+          ..addAll(loaded);
+        _selected = _users.isNotEmpty ? _users.first : null;
+      });
+    } catch (e) {
+      debugPrint('Admin load users error: $e');
+    }
+  }
 
   List<_ManagedUser> get _visibleUsers {
     final q = _query.trim().toLowerCase();
@@ -165,33 +253,88 @@ class _UserManagementPageState extends State<UserManagementPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Selects [user] and scrolls down to the inspector card.
-  void _inspect(_ManagedUser user) {
+  /// Opens the User Inspector modal sheet directly on top of the screen.
+  Future<void> _inspect(_ManagedUser user) async {
     FocusScope.of(context).unfocus();
     setState(() => _selected = user);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = _inspectorKey.currentContext;
-      if (target == null) return;
-      Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    });
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) => DraggableScrollableSheet(
+          initialChildSize: 0.78,
+          minChildSize: 0.5,
+          maxChildSize: 0.94,
+          expand: false,
+          builder: (_, scrollController) => SingleChildScrollView(
+            controller: scrollController,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            child: Column(
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: SwapColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                _UserInspector(
+                  key: ValueKey(user.handle),
+                  user: user,
+                  onUpdateStatus: (status) async {
+                    await _updateStatus(user, status);
+                    if (sheetCtx.mounted) setSheetState(() {});
+                  },
+                  onDelete: () async {
+                    final deleted = await _deleteUser(user);
+                    if (deleted && sheetCtx.mounted) {
+                      Navigator.pop(sheetCtx);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  // TODO(supabase): persist the new status on the `profiles` row.
-  void _updateStatus(_ManagedUser user, _AccountStatus status) {
+  Future<void> _updateStatus(_ManagedUser user, _AccountStatus status) async {
     if (user.status == status) {
       _snack('${user.handle} is already ${status.label.toLowerCase()}');
       return;
     }
+    final prev = user.status;
     setState(() => user.status = status);
-    _snack('${user.handle} is now ${status.label.toLowerCase()}');
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null && user.id != null) {
+      try {
+        await client.from('profiles').update({
+          'account_status': status.name,
+          'updated_at': DateTime.now().toIso8601String(),
+        }).eq('id', user.id!);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => user.status = prev);
+        _snack('Failed to update status: $e');
+        return;
+      }
+    }
+    if (mounted) _snack('${user.handle} is now ${status.label.toLowerCase()}');
   }
 
-  // TODO(supabase): delete the account through a secure server function.
-  Future<void> _deleteUser(_ManagedUser user) async {
+  Future<bool> _deleteUser(_ManagedUser user) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -213,12 +356,26 @@ class _UserManagementPageState extends State<UserManagementPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted) return false;
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null && user.id != null) {
+      try {
+        await client.from('listings').delete().eq('owner_id', user.id!);
+        await client.from('profiles').delete().eq('id', user.id!);
+      } catch (e) {
+        _snack('Delete failed: $e');
+        return false;
+      }
+    }
+
+    if (!mounted) return true;
     setState(() {
       _users.remove(user);
       _selected = null;
     });
     _snack('${user.handle} was deleted');
+    return true;
   }
 
   @override
@@ -242,13 +399,9 @@ class _UserManagementPageState extends State<UserManagementPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Notifications',
-            onPressed: () => _snack('No new notifications'),
-            icon: const Badge(
-              smallSize: 7,
-              backgroundColor: SwapColors.ink,
-              child: Icon(Icons.notifications_none_rounded),
-            ),
+            tooltip: 'Refresh Users',
+            onPressed: _loadUsersFromSupabase,
+            icon: const Icon(Icons.refresh_rounded),
           ),
           const SizedBox(width: 8),
         ],
@@ -301,18 +454,6 @@ class _UserManagementPageState extends State<UserManagementPage> {
                 user: user,
                 isSelected: user == selected,
                 onInspect: () => _inspect(user),
-              ),
-            if (selected != null)
-              Padding(
-                key: _inspectorKey,
-                padding: const EdgeInsets.only(top: 4),
-                child: _UserInspector(
-                  // New user → fresh state, so the dropdown resets.
-                  key: ValueKey(selected.handle),
-                  user: selected,
-                  onUpdateStatus: (status) => _updateStatus(selected, status),
-                  onDelete: () => _deleteUser(selected),
-                ),
               ),
           ],
         ),
@@ -706,7 +847,94 @@ class _UserInspectorState extends State<_UserInspector> {
               _statBox('Swaps', '${user.swaps} / ${user.activeSwaps}'),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: SwapColors.fill,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 15,
+                      color: SwapColors.muted,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        user.location.isEmpty ? 'No location set' : user.location,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: SwapColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Bio',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: SwapColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  user.bio.isEmpty ? 'No bio provided.' : user.bio,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: SwapColors.inkSoft,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (user.listings.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text(
+              'User Listings',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: SwapColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final l in user.listings)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                    Text(
+                      l.$2,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: SwapColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 16),
           const Text(
             'Account Status Control',
             style: TextStyle(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/theme/swap_colors.dart';
 import '../../home/models/mock_swap_items.dart';
 import '../../home/widgets/swap_item_image.dart';
@@ -15,6 +16,7 @@ enum _ReportType {
 /// One report waiting for an admin decision.
 class _Report {
   final String id;
+  final String? reportedUserId;
   final _ReportType type;
   final String reason;
   final bool isSevere; // red reason badge instead of grey
@@ -40,6 +42,7 @@ class _Report {
 
   const _Report({
     required this.id,
+    this.reportedUserId,
     required this.type,
     required this.reason,
     this.isSevere = false,
@@ -136,10 +139,74 @@ class ReportsPage extends StatefulWidget {
 
 class _ReportsPageState extends State<ReportsPage> {
   final _inspectorKey = GlobalKey();
-  final List<_Report> _reports = _mockReports();
+  late final List<_Report> _reports =
+      SupabaseConfig.isInitialized ? [] : _mockReports();
 
   _ReportType _tab = _ReportType.listing;
   String? _selectedId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (SupabaseConfig.isInitialized) {
+      _loadReportsFromSupabase();
+    }
+  }
+
+  Future<void> _loadReportsFromSupabase() async {
+    final client = SupabaseConfig.clientOrNull;
+    if (client == null) return;
+    try {
+      final rows = await client
+          .from('reports')
+          .select('*, listings(estimated_value, image_url)')
+          .eq('status', 'pending')
+          .order('created_at', ascending: false) as List<dynamic>;
+
+      final loaded = <_Report>[];
+      for (final raw in rows) {
+        final r = raw as Map<String, dynamic>;
+        final listing = r['listings'] as Map<String, dynamic>?;
+        final type = (r['report_type'] as String?) == 'message'
+            ? _ReportType.message
+            : _ReportType.listing;
+        final msgList = (r['reported_messages'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+        final reason = r['reason'] as String? ?? 'Reported';
+        final detailsText = (r['details'] as String?)?.isNotEmpty == true
+            ? r['details'] as String
+            : reason;
+        loaded.add(
+          _Report(
+            id: r['id'].toString(),
+            reportedUserId: r['reported_user_id']?.toString(),
+            type: type,
+            reason: reason,
+            isSevere: r['is_severe'] as bool? ?? false,
+            reportedHandle: r['reported_handle'] as String? ?? '@user',
+            reporterHandle: r['reporter_id']?.toString().substring(0, 6) ?? 'user',
+            timeAgo: 'Recent',
+            subject: r['subject'] as String? ?? reason,
+            summary: detailsText,
+            details: detailsText,
+            estimatedValue: listing?['estimated_value'] as String?,
+            imageUrl: listing?['image_url'] as String? ?? '',
+            messages: msgList,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _reports
+          ..clear()
+          ..addAll(loaded);
+      });
+    } catch (e) {
+      debugPrint('Admin load reports skipped: $e');
+    }
+  }
 
   List<_Report> get _visibleReports =>
       _reports.where((r) => r.type == _tab).toList();
@@ -190,12 +257,21 @@ class _ReportsPageState extends State<ReportsPage> {
     return confirmed == true && mounted;
   }
 
-  void _dismiss(_Report report) {
+  Future<void> _dismiss(_Report report) async {
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        await client.from('reports').update({'status': 'dismissed'}).eq('id', report.id);
+      } catch (e) {
+        if (mounted) _snack('Could not dismiss report: $e');
+        return;
+      }
+    }
+    if (!mounted) return;
     setState(() => _reports.remove(report));
     _snack('Report ${report.id} dismissed');
   }
 
-  // TODO(supabase): set the user's status to suspended.
   Future<void> _suspendUser(_Report report) async {
     final confirmed = await _confirm(
       title: 'Suspend user?',
@@ -204,11 +280,34 @@ class _ReportsPageState extends State<ReportsPage> {
       action: 'Suspend',
     );
     if (!confirmed) return;
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        final cleanHandle = report.reportedHandle.replaceFirst('@', '');
+        if (report.reportedUserId != null) {
+          await client
+              .from('profiles')
+              .update({'account_status': 'suspended'})
+              .eq('id', report.reportedUserId!);
+        } else if (cleanHandle.isNotEmpty) {
+          await client
+              .from('profiles')
+              .update({'account_status': 'suspended'})
+              .ilike('username', cleanHandle);
+        }
+        await client.from('reports').update({'status': 'resolved'}).eq('id', report.id);
+      } catch (e) {
+        if (mounted) _snack('Suspend failed: $e');
+        return;
+      }
+    }
+
+    if (!mounted) return;
     setState(() => _reports.remove(report));
     _snack('${report.reportedHandle} was suspended');
   }
 
-  // TODO(supabase): delete the account through a secure server function.
   Future<void> _deleteUser(_Report report) async {
     final confirmed = await _confirm(
       title: 'Delete user?',
@@ -217,6 +316,30 @@ class _ReportsPageState extends State<ReportsPage> {
       action: 'Delete',
     );
     if (!confirmed) return;
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        final cleanHandle = report.reportedHandle.replaceFirst('@', '');
+        final targetId = report.reportedUserId ??
+            (await client
+                    .from('profiles')
+                    .select('id')
+                    .ilike('username', cleanHandle)
+                    .maybeSingle())?['id']
+                ?.toString();
+        if (targetId != null) {
+          await client.from('listings').delete().eq('owner_id', targetId);
+          await client.from('profiles').delete().eq('id', targetId);
+        }
+        await client.from('reports').update({'status': 'resolved'}).eq('id', report.id);
+      } catch (e) {
+        if (mounted) _snack('Delete failed: $e');
+        return;
+      }
+    }
+
+    if (!mounted) return;
     setState(
       () => _reports
           .removeWhere((r) => r.reportedHandle == report.reportedHandle),
@@ -251,13 +374,13 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Notifications',
-            onPressed: () => _snack('${_reports.length} reports need review'),
+            tooltip: 'Refresh Reports',
+            onPressed: _loadReportsFromSupabase,
             icon: Badge(
               smallSize: 7,
               isLabelVisible: _reports.isNotEmpty,
               backgroundColor: SwapColors.danger,
-              child: const Icon(Icons.notifications_none_rounded),
+              child: const Icon(Icons.refresh_rounded),
             ),
           ),
           const SizedBox(width: 8),

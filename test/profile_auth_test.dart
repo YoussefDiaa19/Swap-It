@@ -80,7 +80,8 @@ void main() {
     expect(find.text('Sign in to SwapIt'), findsNothing);
   });
 
-  testWidgets('Home avatar opens the Profile tab', (tester) async {
+  testWidgets('Home avatar gates guest and opens Profile tab once signed in',
+      (tester) async {
     _usePhoneSize(tester);
     await tester.pumpWidget(const SwapItApp());
     await tester.pumpAndSettle();
@@ -88,6 +89,18 @@ void main() {
     // Profile is built off-screen in the IndexedStack, so it's not visible yet.
     expect(find.text('List New Item'), findsNothing);
 
+    // As a guest, tapping the Home avatar prompts Sign In
+    await tester.tap(find.byType(UserAvatar).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to SwapIt'), findsOneWidget);
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'youssefdiaa19@gmail.com');
+    await tester.enterText(fields.at(1), 'secret123');
+    await tester.tap(find.text('Continue with Email'));
+    await tester.pumpAndSettle();
+
+    // Now signed in, tapping Home avatar switches straight to Profile
     await tester.tap(find.byType(UserAvatar).first);
     await tester.pumpAndSettle();
     expect(find.text('List New Item'), findsOneWidget);

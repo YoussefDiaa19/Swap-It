@@ -1,6 +1,9 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// Reusable user avatar with graceful fallback for network / offline environments.
+/// Reusable user avatar supporting network URLs, local camera/gallery paths,
+/// and a clean fallback icon.
 class UserAvatar extends StatelessWidget {
   final String? imageUrl;
   final double size;
@@ -15,6 +18,29 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final path = imageUrl?.trim() ?? '';
+    Widget content;
+
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      content = Image.network(
+        path,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      );
+    } else if (path.isNotEmpty && !kIsWeb && File(path).existsSync()) {
+      content = Image.file(
+        File(path),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      );
+    } else {
+      content = _buildFallback();
+    }
+
     return Container(
       width: size,
       height: size,
@@ -23,17 +49,7 @@ class UserAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         border: border ?? Border.all(color: const Color(0xFFE5E7EB), width: 1.2),
       ),
-      child: ClipOval(
-        child: imageUrl != null && imageUrl!.isNotEmpty
-            ? Image.network(
-                imageUrl!,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => _buildFallback(),
-              )
-            : _buildFallback(),
-      ),
+      child: ClipOval(child: content),
     );
   }
 

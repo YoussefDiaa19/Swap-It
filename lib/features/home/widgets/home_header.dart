@@ -4,12 +4,16 @@ import '../../../core/widgets/user_avatar.dart';
 /// Top bar with brand logo, items counter, and notification bell
 class HomeHeader extends StatelessWidget {
   final int itemsCount;
+  final int unreadCount;
+  final String? avatarUrl;
   final VoidCallback? onNotificationTap;
   final VoidCallback? onProfileAvatarTap;
 
   const HomeHeader({
     super.key,
-    this.itemsCount = 38,
+    this.itemsCount = 0,
+    this.unreadCount = 0,
+    this.avatarUrl,
     this.onNotificationTap,
     this.onProfileAvatarTap,
   });
@@ -60,9 +64,8 @@ class HomeHeader extends StatelessWidget {
               // Right: Profile Avatar
               GestureDetector(
                 onTap: onProfileAvatarTap,
-                child: const UserAvatar(
-                  imageUrl:
-                      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+                child: UserAvatar(
+                  imageUrl: avatarUrl,
                   size: 34,
                 ),
               ),
@@ -119,18 +122,19 @@ class HomeHeader extends StatelessWidget {
                         size: 20,
                         color: Color(0xFF111827),
                       ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF111827),
-                            shape: BoxShape.circle,
+                      if (unreadCount > 0)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFDC2626),
+                              shape: BoxShape.circle,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),

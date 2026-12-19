@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swap_it/core/theme/app_theme.dart';
 import 'package:swap_it/features/admin/admin_nav_wrapper.dart';
+import 'package:swap_it/features/admin/pages/broadcast_notification_page.dart';
+import 'package:swap_it/features/admin/pages/listings_management_page.dart';
 import 'package:swap_it/features/admin/pages/reports_page.dart';
 import 'package:swap_it/features/admin/pages/user_management_page.dart';
 import 'package:swap_it/features/auth/sign_in_page.dart';
@@ -113,7 +115,7 @@ void main() {
 
     await tester.tap(find.byTooltip('My Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('My Profile'), findsOneWidget);
+    expect(find.text('@admin'), findsWidgets);
   });
 
   testWidgets('AdminProfilePage menu opens drawer with Settings and Log Out',
@@ -254,12 +256,43 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    for (final page in const [UserManagementPage(), ReportsPage()]) {
+    for (final page in const [
+      UserManagementPage(),
+      ListingsManagementPage(),
+      ReportsPage(),
+      BroadcastNotificationPage(),
+    ]) {
       await tester.pumpWidget(
         MaterialApp(theme: AppTheme.lightTheme, home: page),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets(
+      'Listings Management opens detail page with status-specific actions',
+      (tester) async {
+    _usePhoneSize(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: const ListingsManagementPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tapping a pending listing opens dedicated detail page with Approve & Reject
+    await tester.tap(find.text('Leica M6 0.72x Black Chrome'));
+    await tester.pumpAndSettle();
+    expect(find.text('Listing Review'), findsOneWidget);
+    expect(find.text('Approve Listing'), findsOneWidget);
+    expect(find.text('Reject Listing'), findsOneWidget);
+
+    // Approve it -> Approve button disappears & Unpublish/Reject remains!
+    await tester.tap(find.text('Approve Listing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Approve Listing'), findsNothing);
+    expect(find.text('Unpublish / Reject'), findsOneWidget);
   });
 }

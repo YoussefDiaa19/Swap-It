@@ -104,6 +104,8 @@ class PinnedSwapOfferBar extends StatelessWidget {
         return 'Offer Accepted · Escrow Active';
       case SwapOfferStatus.declined:
         return 'Offer Declined';
+      case SwapOfferStatus.withdrawn:
+        return 'Offer Withdrawn';
     }
   }
 }
@@ -352,6 +354,8 @@ class _StatusPill extends StatelessWidget {
         label = 'ACCEPTED';
       case SwapOfferStatus.declined:
         label = 'DECLINED';
+      case SwapOfferStatus.withdrawn:
+        label = 'WITHDRAWN';
     }
 
     return Container(

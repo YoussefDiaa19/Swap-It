@@ -3,75 +3,89 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:swap_it/main.dart';
 
 void main() {
-  testWidgets('SwapIt app launches with home feed, nav tabs, and item details navigation',
+  testWidgets(
+      'SwapIt guest mode gates protected actions and unlocks all tabs after sign in',
       (WidgetTester tester) async {
-    // Set standard mobile screen dimensions
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Build the SwapIt application
     await tester.pumpWidget(const SwapItApp());
     await tester.pumpAndSettle();
 
-    // Verify initial Home screen elements
+    // Verify initial Home screen elements for guest
     expect(find.text('SwapIt'), findsOneWidget);
     expect(find.text('SWAPIT'), findsOneWidget);
-    expect(find.text('38 ITEMS LISTED TODAY'), findsOneWidget);
+    expect(find.text('6 ITEMS LISTED TODAY'), findsOneWidget);
     expect(find.text('Recent Drops'), findsOneWidget);
+    expect(find.text('Sign in to swap'), findsOneWidget);
 
-    // Verify navigation tabs
+    // Navigation tabs present
     expect(find.text('HOME'), findsOneWidget);
     expect(find.text('CHAT'), findsOneWidget);
     expect(find.text('FAVORITES'), findsOneWidget);
     expect(find.text('PROFILE'), findsOneWidget);
 
-    // Verify item cards rendered in grid
-    expect(find.text('Leica M6...'), findsOneWidget);
-    expect(find.text('Margiela Tabi (EU 42)'), findsOneWidget);
+    // Tapping CHAT as guest opens Sign In screen
+    await tester.tap(find.text('CHAT'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to SwapIt'), findsOneWidget);
 
-    // Tap on Leica M6 to navigate to Item Details
+    // Close Sign In sheet back to Home
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    // Home filter button opens real Filter & Sort sheet
+    await tester.tap(find.textContaining('Filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter & Sort'), findsOneWidget);
+    await tester.tap(find.text('Apply Filters'));
+    await tester.pumpAndSettle();
+
+    // Tap Leica M6 to view Item Details cleanly as guest
     await tester.tap(find.text('Leica M6...'));
     await tester.pumpAndSettle();
-
-    // Verify Item Details screen loaded
     expect(find.text('Item Details'), findsOneWidget);
     expect(find.text('Leica M6 0.72x Black Chrome'), findsOneWidget);
-    expect(find.text('MINT CONDITION'), findsOneWidget);
-    expect(find.text('LOOKING TO SWAP FOR:'), findsOneWidget);
-    expect(find.text('Sony A7 IV body'), findsOneWidget);
-    expect(find.text('Fujifilm X100V or X100VI'), findsOneWidget);
-    expect(find.text('35mm Summicron-M Lens'), findsOneWidget);
     expect(find.text('Propose a Swap'), findsOneWidget);
 
-    // Tap "Propose a Swap" to open proposal bottom sheet
+    // Tapping "Propose a Swap" as guest prompts Sign In first
     await tester.tap(find.text('Propose a Swap'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose from "My Listed Items"'), findsOneWidget);
+    expect(find.text('Sign in to SwapIt'), findsOneWidget);
 
-    // Close bottom sheet
-    await tester.tap(find.text('Continue with Proposal'));
+    // Sign in as normal user -> automatically proceeds to the Propose a Swap sheet!
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'youssefdiaa19@gmail.com');
+    await tester.enterText(fields.at(1), 'secret123');
+    await tester.tap(find.text('Continue with Email'));
     await tester.pumpAndSettle();
 
-    // Back to home
+    expect(find.text('Choose from "My Listed Items"'), findsOneWidget);
+
+    await tester.tap(find.text('Continue with Proposal'));
+    await tester.pumpAndSettle();
+    expect(find.text('SWAP PROPOSAL OFFER'), findsWidgets);
+
+    // Back from ChatRoomScreen -> ItemDetailsPage -> Home
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Recent Drops'), findsOneWidget);
 
-    // Switch to CHAT tab
+    // Signed-in user can freely switch tabs
     await tester.tap(find.text('CHAT'));
     await tester.pumpAndSettle();
-    expect(find.text('Messages'), findsOneWidget);
+    expect(find.text('MESSAGES INBOX'), findsOneWidget);
 
-    // Switch to FAVORITES tab
     await tester.tap(find.text('FAVORITES'));
     await tester.pumpAndSettle();
     expect(find.text('Favorites'), findsOneWidget);
 
-    // Switch to PROFILE tab
     await tester.tap(find.text('PROFILE'));
     await tester.pumpAndSettle();
-    expect(find.text('Alex Morgan'), findsWidgets);
+    expect(find.text('List New Item'), findsOneWidget);
   });
 }

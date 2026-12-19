@@ -1,11 +1,22 @@
 import 'package:flutter/material.dart';
 import '../theme/swap_colors.dart';
 
+/// Result returned when the user submits a report in [showReportSheet].
+class ReportSubmission {
+  final String reason;
+  final String details;
+
+  const ReportSubmission({
+    required this.reason,
+    this.details = '',
+  });
+}
+
 /// Shows a modal bottom sheet for reporting a listing or chat messages.
 ///
-/// Returns `true` when the user submits a report, and automatically displays
-/// a green success feedback SnackBar.
-Future<bool> showReportSheet(
+/// Returns [ReportSubmission] when submitted (containing the chosen reason and
+/// optional details) and displays a green success SnackBar; returns `null` if cancelled.
+Future<ReportSubmission?> showReportSheet(
   BuildContext context, {
   required String title,
   required String subtitle,
@@ -14,7 +25,7 @@ Future<bool> showReportSheet(
 }) async {
   final messenger = ScaffoldMessenger.of(context);
 
-  final submitted = await showModalBottomSheet<bool>(
+  final submission = await showModalBottomSheet<ReportSubmission>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -30,7 +41,7 @@ Future<bool> showReportSheet(
     ),
   );
 
-  if (submitted == true) {
+  if (submission != null) {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -61,10 +72,10 @@ Future<bool> showReportSheet(
           ),
         ),
       );
-    return true;
+    return submission;
   }
 
-  return false;
+  return null;
 }
 
 class _ReportSheetBody extends StatefulWidget {
@@ -226,7 +237,7 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                   child: SizedBox(
                     height: 46,
                     child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, false),
+                      onPressed: () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: SwapColors.ink,
                         side: const BorderSide(color: SwapColors.border),
@@ -249,7 +260,13 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                     child: ElevatedButton(
                       onPressed: _selectedReason == null
                           ? null
-                          : () => Navigator.pop(context, true),
+                          : () => Navigator.pop(
+                                context,
+                                ReportSubmission(
+                                  reason: _selectedReason!,
+                                  details: _notesController.text.trim(),
+                                ),
+                              ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: SwapColors.ink,
                         disabledBackgroundColor: SwapColors.border,

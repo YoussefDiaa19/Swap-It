@@ -1,11 +1,13 @@
 enum ChatFilter { all, pendingOffers, completedSwaps }
 
-enum SwapOfferStatus { pending, accepted, declined }
+enum SwapOfferStatus { pending, accepted, declined, withdrawn }
 
 enum MessageType { text, swapProposal, escrowNotice }
 
 class SwapOffer {
   final String id;
+  final String? proposedByUserId;
+  final bool? isProposedByMeLocal;
   final String offeringTitle;
   final String offeringSubtitle;
   final String requestingTitle;
@@ -15,6 +17,8 @@ class SwapOffer {
 
   const SwapOffer({
     required this.id,
+    this.proposedByUserId,
+    this.isProposedByMeLocal,
     required this.offeringTitle,
     required this.offeringSubtitle,
     required this.requestingTitle,
@@ -23,9 +27,66 @@ class SwapOffer {
     this.status = SwapOfferStatus.pending,
   });
 
-  SwapOffer copyWith({SwapOfferStatus? status}) {
+  bool isSentBy(String? currentUserId) {
+    if (proposedByUserId != null && currentUserId != null) {
+      return proposedByUserId == currentUserId;
+    }
+    return isProposedByMeLocal ?? false;
+  }
+
+  bool canRespond(String? currentUserId) =>
+      status == SwapOfferStatus.pending && !isSentBy(currentUserId);
+
+  bool canWithdraw(String? currentUserId) =>
+      status == SwapOfferStatus.pending && isSentBy(currentUserId);
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'proposedByUserId': proposedByUserId,
+        'offeringTitle': offeringTitle,
+        'offeringSubtitle': offeringSubtitle,
+        'requestingTitle': requestingTitle,
+        'requestingSubtitle': requestingSubtitle,
+        'cashOffsetText': cashOffsetText,
+        'status': status.name,
+      };
+
+  static SwapOffer? tryFromMap(Map<String, dynamic>? map) {
+    if (map == null || map.isEmpty) return null;
+    if (!map.containsKey('offeringTitle') && !map.containsKey('requestingTitle')) {
+      return null;
+    }
+    return SwapOffer.fromMap(map);
+  }
+
+  factory SwapOffer.fromMap(Map<String, dynamic> map) {
+    final statusName = map['status'] as String? ?? 'pending';
+    final status = SwapOfferStatus.values.firstWhere(
+      (s) => s.name == statusName,
+      orElse: () => SwapOfferStatus.pending,
+    );
+    return SwapOffer(
+      id: map['id']?.toString() ?? 'offer',
+      proposedByUserId: map['proposedByUserId']?.toString(),
+      offeringTitle: map['offeringTitle'] as String? ?? 'Listed Item',
+      offeringSubtitle: map['offeringSubtitle'] as String? ?? 'Good Condition',
+      requestingTitle: map['requestingTitle'] as String? ?? 'Swap Item',
+      requestingSubtitle:
+          map['requestingSubtitle'] as String? ?? 'Good Condition',
+      cashOffsetText: map['cashOffsetText'] as String?,
+      status: status,
+    );
+  }
+
+  SwapOffer copyWith({
+    SwapOfferStatus? status,
+    String? proposedByUserId,
+    bool? isProposedByMeLocal,
+  }) {
     return SwapOffer(
       id: id,
+      proposedByUserId: proposedByUserId ?? this.proposedByUserId,
+      isProposedByMeLocal: isProposedByMeLocal ?? this.isProposedByMeLocal,
       offeringTitle: offeringTitle,
       offeringSubtitle: offeringSubtitle,
       requestingTitle: requestingTitle,
@@ -58,6 +119,8 @@ class ChatMessage {
 
 class ChatConversation {
   final String id;
+  final String? otherUserId;
+  final String? listingId;
   final String displayName;
   final String handle;
   final String? avatarUrl;
@@ -68,13 +131,16 @@ class ChatConversation {
   final String itemTag;
   final bool isOnline;
   final bool hasUnread;
+  final int unreadCount;
   final bool isPendingOffer;
   final bool isCompleted;
-  final SwapOffer activeOffer;
+  final SwapOffer? activeOffer;
   final List<ChatMessage> messages;
 
   const ChatConversation({
     required this.id,
+    this.otherUserId,
+    this.listingId,
     required this.displayName,
     required this.handle,
     this.avatarUrl,
@@ -85,34 +151,46 @@ class ChatConversation {
     required this.itemTag,
     required this.isOnline,
     this.hasUnread = false,
+    this.unreadCount = 0,
     this.isPendingOffer = false,
     this.isCompleted = false,
-    required this.activeOffer,
+    this.activeOffer,
     required this.messages,
   });
 
   ChatConversation copyWith({
+    String? otherUserId,
+    String? listingId,
+    String? statusBadge,
+    String? swapPairLabel,
     String? lastMessage,
     String? timeLabel,
     bool? hasUnread,
+    int? unreadCount,
+    bool? isPendingOffer,
+    bool? isCompleted,
     SwapOffer? activeOffer,
+    bool clearActiveOffer = false,
     List<ChatMessage>? messages,
   }) {
     return ChatConversation(
       id: id,
+      otherUserId: otherUserId ?? this.otherUserId,
+      listingId: listingId ?? this.listingId,
       displayName: displayName,
       handle: handle,
       avatarUrl: avatarUrl,
-      statusBadge: statusBadge,
-      swapPairLabel: swapPairLabel,
+      statusBadge: statusBadge ?? this.statusBadge,
+      swapPairLabel: swapPairLabel ?? this.swapPairLabel,
       lastMessage: lastMessage ?? this.lastMessage,
       timeLabel: timeLabel ?? this.timeLabel,
       itemTag: itemTag,
       isOnline: isOnline,
       hasUnread: hasUnread ?? this.hasUnread,
-      isPendingOffer: isPendingOffer,
-      isCompleted: isCompleted,
-      activeOffer: activeOffer ?? this.activeOffer,
+      unreadCount: unreadCount ?? this.unreadCount,
+      isPendingOffer: isPendingOffer ?? this.isPendingOffer,
+      isCompleted: isCompleted ?? this.isCompleted,
+      activeOffer: clearActiveOffer ? null : (activeOffer ?? this.activeOffer),
       messages: messages ?? this.messages,
     );
   }

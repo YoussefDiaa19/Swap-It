@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../features/auth/sign_in_page.dart';
 import '../../features/chat/chat_page.dart';
 import '../../features/favorites/favorites_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/profile/profile_page.dart';
+import '../state/auth_provider.dart';
+import '../state/chat_provider.dart';
+import '../state/provider_ext.dart';
 
 /// Main navigation scaffold containing the persistent Bottom Navigation Bar.
 ///
@@ -38,8 +42,17 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
     ProfilePage(),
   ];
 
-  void _onItemTapped(int index) {
+  Future<void> _onItemTapped(int index) async {
     if (_selectedIndex == index) return;
+
+    if (index != MainNavWrapper.homeTab) {
+      final auth = maybeRead<AuthProvider>(context);
+      if (auth != null && auth.isGuest) {
+        final signedIn = await showSignInSheet(context);
+        if (signedIn != true || !mounted || auth.isGuest) return;
+      }
+    }
+
     setState(() {
       _selectedIndex = index;
     });
@@ -47,6 +60,9 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
 
   @override
   Widget build(BuildContext context) {
+    final unreadChatsCount =
+        maybeWatch<ChatProvider>(context)?.unreadChatsCount ?? 0;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: IndexedStack(
@@ -78,6 +94,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
                   label: 'CHAT',
                   activeIcon: Icons.chat_bubble_rounded,
                   inactiveIcon: Icons.chat_bubble_outline_rounded,
+                  badgeCount: unreadChatsCount,
                 ),
                 _buildNavItem(
                   index: 2,
@@ -104,6 +121,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
     required String label,
     required IconData activeIcon,
     required IconData inactiveIcon,
+    int badgeCount = 0,
   }) {
     final isSelected = _selectedIndex == index;
     final color = isSelected ? const Color(0xFF111827) : const Color(0xFF9CA3AF);
@@ -116,10 +134,42 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              isSelected ? activeIcon : inactiveIcon,
-              color: color,
-              size: 24,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  isSelected ? activeIcon : inactiveIcon,
+                  color: color,
+                  size: 24,
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -5,
+                    right: -10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 17),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDC2626),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        badgeCount > 9 ? '9+' : '$badgeCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 3),
             Text(

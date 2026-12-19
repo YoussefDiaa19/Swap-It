@@ -80,7 +80,9 @@ class ProfileHeader extends StatelessWidget {
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          '${user.location} · ${user.memberSince}',
+                          user.location.trim().isNotEmpty
+                              ? '${user.location} · ${user.memberSince}'
+                              : user.memberSince,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12.5,

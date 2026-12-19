@@ -1,12 +1,12 @@
-
 import 'package:flutter/material.dart';
+import '../../../core/config/supabase_config.dart';
+import '../../../core/state/listings_provider.dart';
+import '../../../core/state/provider_ext.dart';
 import '../../../core/theme/swap_colors.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../home/models/mock_swap_items.dart';
 import '../../home/models/swap_item.dart';
-
-// --------------------------------------------------
-// LISTING STATUS
-// --------------------------------------------------
+import '../../home/widgets/swap_item_image.dart';
 
 enum _ListingStatus {
   pending('Pending'),
@@ -18,61 +18,28 @@ enum _ListingStatus {
   const _ListingStatus(this.label);
 }
 
-// --------------------------------------------------
-// MANAGED LISTING MODEL
-// --------------------------------------------------
-
 class _ManagedListing {
-  final String id;
-  String title;
-  final String imageUrl;
-  String category;
-  String condition;
-  String price;
-  String description;
-  final String ownerName;
+  SwapItem item;
   _ListingStatus status;
 
   _ManagedListing({
-    required this.id,
-    required this.title,
-    required this.imageUrl,
-    required this.category,
-    required this.condition,
-    required this.price,
-    required this.description,
-    required this.ownerName,
+    required this.item,
     required this.status,
   });
 
-  factory _ManagedListing.fromSwapItem(
-    SwapItem item,
-    _ListingStatus status,
-  ) {
-    return _ManagedListing(
-      id: item.id,
-      title: item.title,
-      imageUrl: item.imageUrl,
-      category: item.category,
-      condition: item.condition,
-      price: item.estimatedValue,
-      description: item.description,
-      ownerName: item.ownerName,
-      status: status,
-    );
-  }
+  String get id => item.id;
+  String get title => item.title;
+  String get category => item.category;
+  String get condition => item.condition;
+  String get ownerName => item.ownerName;
 }
-
-// --------------------------------------------------
-// MOCK DATA
-// --------------------------------------------------
 
 List<_ManagedListing> _mockListings() {
   return [
     for (int i = 0; i < mockSwapItems.length; i++)
-      _ManagedListing.fromSwapItem(
-        mockSwapItems[i],
-        i == 2
+      _ManagedListing(
+        item: mockSwapItems[i],
+        status: i == 2
             ? _ListingStatus.rejected
             : i == 3
                 ? _ListingStatus.approved
@@ -81,10 +48,7 @@ List<_ManagedListing> _mockListings() {
   ];
 }
 
-// --------------------------------------------------
-// MAIN PAGE
-// --------------------------------------------------
-
+/// Admin Listings Management tab (vertical listing cards -> tap for full detail page).
 class ListingsManagementPage extends StatefulWidget {
   const ListingsManagementPage({super.key});
 
@@ -93,132 +57,198 @@ class ListingsManagementPage extends StatefulWidget {
       _ListingsManagementPageState();
 }
 
-class _ListingsManagementPageState
-    extends State<ListingsManagementPage> {
-  final List<_ManagedListing> _listings = _mockListings();
-
-  final GlobalKey _inspectorKey = GlobalKey();
+class _ListingsManagementPageState extends State<ListingsManagementPage> {
+  late final List<_ManagedListing> _listings =
+      SupabaseConfig.isInitialized ? [] : _mockListings();
 
   String _query = '';
   String? _categoryFilter;
   _ListingStatus? _statusFilter;
 
-  _ManagedListing? _selected;
-
-  List<String> get _categories {
-    return _listings.map((e) => e.category).toSet().toList();
+  @override
+  void initState() {
+    super.initState();
+    if (SupabaseConfig.isInitialized) {
+      _loadFromSupabase();
+    }
   }
+
+  Future<void> _loadFromSupabase() async {
+    final client = SupabaseConfig.clientOrNull;
+    if (client == null) return;
+    try {
+      final rows = await client
+          .from('listings')
+          .select(
+            '*, profiles!listings_owner_id_fkey(username, full_name, avatar_url, is_verified)',
+          )
+          .order('created_at', ascending: false) as List<dynamic>;
+
+      final loaded = <_ManagedListing>[];
+      for (final raw in rows) {
+        final r = raw as Map<String, dynamic>;
+        final modStatus = switch (r['moderation_status'] as String?) {
+          'rejected' => _ListingStatus.rejected,
+          'approved' => _ListingStatus.approved,
+          _ => _ListingStatus.pending,
+        };
+        loaded.add(
+          _ManagedListing(
+            item: SwapItem.fromMap(r),
+            status: modStatus,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _listings
+          ..clear()
+          ..addAll(loaded);
+      });
+    } catch (e) {
+      debugPrint('Admin listings load skipped: $e');
+    }
+  }
+
+  List<String> get _categories =>
+      _listings.map((e) => e.category).toSet().toList();
 
   List<_ManagedListing> get _visibleListings {
     final q = _query.trim().toLowerCase();
-
     return _listings.where((listing) {
-      final matchesQuery =
+      final matchesQuery = q.isEmpty ||
           listing.title.toLowerCase().contains(q) ||
           listing.ownerName.toLowerCase().contains(q) ||
+          listing.item.ownerUsername.toLowerCase().contains(q) ||
           listing.id.toLowerCase().contains(q);
-
       final matchesCategory =
-          _categoryFilter == null ||
-          listing.category == _categoryFilter;
-
+          _categoryFilter == null || listing.category == _categoryFilter;
       final matchesStatus =
-          _statusFilter == null ||
-          listing.status == _statusFilter;
-
+          _statusFilter == null || listing.status == _statusFilter;
       return matchesQuery && matchesCategory && matchesStatus;
     }).toList();
   }
 
-  int get _pendingCount => _listings
-      .where((e) => e.status == _ListingStatus.pending)
-      .length;
-
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _inspect(_ManagedListing listing) {
-    FocusScope.of(context).unfocus();
-
-    setState(() {
-      _selected = listing;
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-
-      final target = _inspectorKey.currentContext;
-
-      if (target != null) {
-        Scrollable.ensureVisible(
-          target,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  void _updateStatus(
+  Future<bool> _updateStatus(
     _ManagedListing listing,
     _ListingStatus status,
-  ) {
-    if (listing.status == status) {
-      _snack('${listing.title} is already ${status.label}');
-      return;
+  ) async {
+    final listingsProvider = maybeRead<ListingsProvider>(context);
+    final prev = listing.status;
+    setState(() => listing.status = status);
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        await client.from('listings').update({
+          'moderation_status': status.name,
+          'updated_at': DateTime.now().toIso8601String(),
+        }).eq('id', listing.id);
+
+        final ownerId = listing.item.ownerId;
+        if (prev != status &&
+            ownerId != null &&
+            ownerId.isNotEmpty &&
+            (status == _ListingStatus.approved ||
+                status == _ListingStatus.rejected)) {
+          final isApproved = status == _ListingStatus.approved;
+          try {
+            await client.from('user_notifications').insert({
+              'user_id': ownerId,
+              'title': isApproved
+                  ? 'Listing Approved'
+                  : 'Listing Not Approved',
+              'body': isApproved
+                  ? 'Your listing "${listing.title}" is now live on SwapIt!'
+                  : 'Your listing "${listing.title}" was not approved by moderation.',
+            });
+          } catch (_) {}
+        }
+
+        await listingsProvider?.refreshFromSupabase();
+      } catch (e) {
+        if (mounted) {
+          setState(() => listing.status = prev);
+          _snack('Failed to update status: $e');
+        }
+        return false;
+      }
     }
-
-    setState(() {
-      listing.status = status;
-    });
-
-    _snack('${listing.title} is now ${status.label}');
+    if (mounted) _snack('${listing.title} is now ${status.label}');
+    return true;
   }
 
-  Future<void> _deleteListing(
-    _ManagedListing listing,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete listing?'),
-        content: Text(
-          'Are you sure you want to delete "${listing.title}"?',
+  Future<bool> _saveEdits(_ManagedListing listing, SwapItem updated) async {
+    final listingsProvider = maybeRead<ListingsProvider>(context);
+    setState(() => listing.item = updated);
+
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        await client.from('listings').update({
+          'title': updated.title,
+          'estimated_value': updated.estimatedValue,
+          'description': updated.description,
+          'category': updated.category,
+          'condition': updated.condition,
+          'brand': updated.brand,
+          'year_or_model': updated.yearOrModel,
+          'updated_at': DateTime.now().toIso8601String(),
+        }).eq('id', listing.id);
+        await listingsProvider?.refreshFromSupabase();
+      } catch (e) {
+        if (mounted) _snack('Could not save changes: $e');
+        return false;
+      }
+    }
+    if (mounted) _snack('Changes saved successfully.');
+    return true;
+  }
+
+  Future<bool> _deleteListing(_ManagedListing listing) async {
+    final listingsProvider = maybeRead<ListingsProvider>(context);
+    final client = SupabaseConfig.clientOrNull;
+    if (client != null) {
+      try {
+        await client.from('listings').delete().eq('id', listing.id);
+        await listingsProvider?.refreshFromSupabase();
+      } catch (e) {
+        if (mounted) _snack('Delete failed: $e');
+        return false;
+      }
+    }
+    if (!mounted) return true;
+    setState(() => _listings.remove(listing));
+    _snack('Listing deleted successfully');
+    return true;
+  }
+
+  Future<void> _openDetailPage(_ManagedListing listing) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _AdminListingDetailPage(
+          listing: listing,
+          onUpdateStatus: (status) => _updateStatus(listing, status),
+          onSaveEdits: (updated) => _saveEdits(listing, updated),
+          onDelete: () => _deleteListing(listing),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: SwapColors.danger,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
       ),
     );
-
-    if (confirmed != true || !mounted) return;
-
-    setState(() {
-      _listings.remove(listing);
-      _selected = null;
-    });
-
-    _snack('Listing deleted successfully');
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final visible = _visibleListings;
+    final pendingCount =
+        _listings.where((l) => l.status == _ListingStatus.pending).length;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
@@ -229,33 +259,25 @@ class _ListingsManagementPageState
         titleSpacing: 20,
         title: const Row(
           children: [
-            Icon(
-              Icons.swap_horiz_rounded,
-              color: SwapColors.ink,
-            ),
+            Icon(Icons.swap_horiz_rounded, color: SwapColors.ink),
             SizedBox(width: 14),
             Text('SwapIt Admin'),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Notifications',
-            onPressed: () => _snack('No new notifications'),
-            icon: const Badge(
-              smallSize: 7,
-              backgroundColor: SwapColors.ink,
-              child: Icon(Icons.notifications_none_rounded),
-            ),
+            tooltip: 'Refresh Listings',
+            onPressed: _loadFromSupabase,
+            icon: const Icon(Icons.refresh_rounded),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: RefreshIndicator(
+        onRefresh: _loadFromSupabase,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            // HEADER
             Row(
               children: [
                 const Expanded(
@@ -269,89 +291,58 @@ class _ListingsManagementPageState
                     ),
                   ),
                 ),
-                _Pill(
-                  text: '$_pendingCount Pending',
-                  background: const Color(0xFFFFF7ED),
-                  foreground: SwapColors.warning,
-                ),
+                const SizedBox(width: 8),
+                if (pendingCount > 0) ...[
+                  _Pill(
+                    text: '$pendingCount Pending',
+                    background: SwapColors.warning.withValues(alpha: 0.14),
+                    foreground: const Color(0xFF92400E),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                _Pill(text: '${_listings.length} Total'),
               ],
             ),
-
             const SizedBox(height: 6),
-
             const Text(
-              'Review, approve, and moderate marketplace listings.',
-              style: TextStyle(
-                fontSize: 13,
-                color: SwapColors.muted,
-              ),
+              'Tap any listing to view full product details and moderate',
+              style: TextStyle(fontSize: 13.5, color: SwapColors.muted),
             ),
-
-            const SizedBox(height: 18),
-
-            // SEARCH AND FILTERS
-            _buildFilters(),
-
             const SizedBox(height: 16),
-
-            // LISTINGS HEADER
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'All Listings',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: SwapColors.ink,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${visible.length} results',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: SwapColors.muted,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // LISTINGS
+            _buildFilters(),
+            const SizedBox(height: 16),
             if (visible.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 35),
-                child: Text(
-                  'No listings match your search.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: SwapColors.muted),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+                decoration: _cardDecoration(),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.inventory_2_outlined,
+                      size: 36,
+                      color: SwapColors.subtle,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _listings.isEmpty
+                          ? 'No listings submitted yet.'
+                          : 'No listings match the current filters.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: SwapColors.inkSoft,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-
-            for (final listing in visible)
-              _ListingCard(
-                listing: listing,
-                isSelected: listing == _selected,
-                onInspect: () => _inspect(listing),
-              ),
-
-            // DETAILS
-            if (_selected != null)
-              Padding(
-                key: _inspectorKey,
-                padding: const EdgeInsets.only(top: 8),
-                child: _ListingInspector(
-                  key: ValueKey(_selected!.id),
-                  listing: _selected!,
-                  onUpdateStatus: (status) =>
-                      _updateStatus(_selected!, status),
-                  onDelete: () =>
-                      _deleteListing(_selected!),
-                  onSave: () => setState(() {}),
+              )
+            else
+              for (final listing in visible)
+                _ListingCard(
+                  listing: listing,
+                  onTap: () => _openDetailPage(listing),
                 ),
-              ),
           ],
         ),
       ),
@@ -365,76 +356,48 @@ class _ListingsManagementPageState
       child: Column(
         children: [
           TextField(
-            onChanged: (value) {
-              setState(() => _query = value);
-            },
-            style: const TextStyle(
-              fontSize: 14,
-              color: SwapColors.ink,
-            ),
+            onChanged: (value) => setState(() => _query = value),
             decoration: InputDecoration(
-              hintText: 'Search listings or sellers...',
-              hintStyle: const TextStyle(
-                fontSize: 13,
-                color: SwapColors.muted,
-              ),
+              hintText: 'Search by title, owner or ID...',
+              hintStyle:
+                  const TextStyle(fontSize: 13.5, color: SwapColors.subtle),
               prefixIcon: const Icon(
                 Icons.search_rounded,
                 size: 20,
-                color: SwapColors.inkSoft,
+                color: SwapColors.muted,
               ),
               filled: true,
               fillColor: SwapColors.fill,
               isDense: true,
-              enabledBorder: OutlineInputBorder(
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+              border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(
-                  color: SwapColors.border,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(
-                  color: SwapColors.ink,
-                ),
+                borderSide: BorderSide.none,
               ),
             ),
           ),
-
           const SizedBox(height: 10),
-
           Row(
             children: [
               Expanded(
-                child: _FilterMenu(
-                  name: 'Category',
-                  selected: _categoryFilter,
-                  options: _categories,
-                  onSelected: (value) {
-                    setState(() => _categoryFilter = value);
-                  },
+                child: _FilterDropdown<_ListingStatus?>(
+                  tooltip: 'Filter by Listing Status',
+                  value: _statusFilter,
+                  label: _statusFilter?.label ?? 'Status: All',
+                  items: const [null, ..._ListingStatus.values],
+                  labelOf: (v) => v?.label ?? 'All',
+                  onChanged: (v) => setState(() => _statusFilter = v),
                 ),
               ),
-
               const SizedBox(width: 8),
-
               Expanded(
-                child: _FilterMenu(
-                  name: 'Status',
-                  selected: _statusFilter?.label,
-                  options: [
-                    for (final s in _ListingStatus.values)
-                      s.label,
-                  ],
-                  onSelected: (value) {
-                    setState(() {
-                      _statusFilter = value == null
-                          ? null
-                          : _ListingStatus.values.firstWhere(
-                              (s) => s.label == value,
-                            );
-                    });
-                  },
+                child: _FilterDropdown<String?>(
+                  tooltip: 'Filter by Category',
+                  value: _categoryFilter,
+                  label: _categoryFilter ?? 'Category: All',
+                  items: [null, ..._categories],
+                  labelOf: (v) => v ?? 'All',
+                  onChanged: (v) => setState(() => _categoryFilter = v),
                 ),
               ),
             ],
@@ -445,580 +408,729 @@ class _ListingsManagementPageState
   }
 }
 
-// --------------------------------------------------
-// LISTING CARD
-// --------------------------------------------------
-
 class _ListingCard extends StatelessWidget {
   final _ManagedListing listing;
-  final bool isSelected;
-  final VoidCallback onInspect;
+  final VoidCallback onTap;
 
   const _ListingCard({
     required this.listing,
-    required this.isSelected,
-    required this.onInspect,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final item = listing.item;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(11),
-      decoration: _cardDecoration(highlighted: isSelected),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: Image.network(
-              listing.imageUrl,
-              width: 76,
-              height: 82,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: 76,
-                height: 82,
-                color: SwapColors.fill,
-                child: const Icon(Icons.image_not_supported),
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: _cardDecoration(),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SwapItemImage(
+                  imageUrl: item.imageUrl,
+                  width: 68,
+                  height: 68,
+                  fit: BoxFit.cover,
+                ),
               ),
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  listing.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: SwapColors.ink,
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  listing.ownerName,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: SwapColors.muted,
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: SwapColors.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _StatusBadge(status: listing.status),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
                     Text(
-                      listing.price,
+                      '${item.category} · ${item.condition}'
+                      '${item.estimatedValue != '-' ? ' · ${item.estimatedValue}' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: SwapColors.muted,
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'By ${item.ownerName} (${item.ownerUsername})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SwapColors.inkSoft,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: SwapColors.subtle,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-                    const SizedBox(width: 8),
+/// Full dedicated product view for Admin moderation with context-aware actions.
+class _AdminListingDetailPage extends StatefulWidget {
+  final _ManagedListing listing;
+  final Future<bool> Function(_ListingStatus status) onUpdateStatus;
+  final Future<bool> Function(SwapItem updated) onSaveEdits;
+  final Future<bool> Function() onDelete;
 
-                    Expanded(
+  const _AdminListingDetailPage({
+    required this.listing,
+    required this.onUpdateStatus,
+    required this.onSaveEdits,
+    required this.onDelete,
+  });
+
+  @override
+  State<_AdminListingDetailPage> createState() =>
+      _AdminListingDetailPageState();
+}
+
+class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
+  bool _busy = false;
+  int _photoIndex = 0;
+
+  Future<void> _changeStatus(_ListingStatus next) async {
+    setState(() => _busy = true);
+    await widget.onUpdateStatus(next);
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _confirmDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete listing?'),
+        content: Text(
+          'Permanently delete "${widget.listing.title}" from SwapIt?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    final ok = await widget.onDelete();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) Navigator.pop(context);
+  }
+
+  Future<void> _openEditSheet() async {
+    final item = widget.listing.item;
+    final titleCtrl = TextEditingController(text: item.title);
+    final brandCtrl = TextEditingController(text: item.brand);
+    final valueCtrl = TextEditingController(text: item.estimatedValue);
+    final yearCtrl = TextEditingController(text: item.yearOrModel);
+    final descCtrl = TextEditingController(text: item.description);
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          20 + MediaQuery.viewInsetsOf(ctx).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Edit Listing Details',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 14),
+              _EditField(label: 'Title', controller: titleCtrl),
+              const SizedBox(height: 10),
+              _EditField(label: 'Brand', controller: brandCtrl),
+              const SizedBox(height: 10),
+              _EditField(label: 'Estimated Value', controller: valueCtrl),
+              const SizedBox(height: 10),
+              _EditField(label: 'Year / Model', controller: yearCtrl),
+              const SizedBox(height: 10),
+              _EditField(label: 'Description', controller: descCtrl, maxLines: 3),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: SwapColors.ink,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Save Changes'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (saved == true && mounted) {
+      final updated = item.copyWith(
+        title: titleCtrl.text.trim(),
+        shortTitle: titleCtrl.text.trim().length > 15
+            ? '${titleCtrl.text.trim().substring(0, 15)}...'
+            : titleCtrl.text.trim(),
+        brand: brandCtrl.text.trim().isEmpty ? '-' : brandCtrl.text.trim(),
+        estimatedValue:
+            valueCtrl.text.trim().isEmpty ? '-' : valueCtrl.text.trim(),
+        yearOrModel: yearCtrl.text.trim().isEmpty ? '-' : yearCtrl.text.trim(),
+        description: descCtrl.text.trim(),
+      );
+      await widget.onSaveEdits(updated);
+      if (mounted) setState(() {});
+    }
+
+    titleCtrl.dispose();
+    brandCtrl.dispose();
+    valueCtrl.dispose();
+    yearCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.listing.item;
+    final status = widget.listing.status;
+    final photos = item.additionalImages.isNotEmpty
+        ? item.additionalImages
+        : [if (item.imageUrl.isNotEmpty) item.imageUrl];
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        title: const Text('Listing Review'),
+        actions: [
+          IconButton(
+            tooltip: 'Edit Listing',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: _busy ? null : _openEditSheet,
+          ),
+          IconButton(
+            tooltip: 'Delete Listing',
+            icon: const Icon(Icons.delete_outline_rounded, color: SwapColors.danger),
+            onPressed: _busy ? null : _confirmDelete,
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          // Product photo showcase
+          Container(
+            height: 270,
+            decoration: BoxDecoration(
+              color: const Color(0xFF18181B),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Stack(
+              children: [
+                if (photos.isEmpty)
+                  const Center(
+                    child: Icon(
+                      Icons.image_not_supported_outlined,
+                      color: Colors.white54,
+                      size: 48,
+                    ),
+                  )
+                else
+                  PageView.builder(
+                    itemCount: photos.length,
+                    onPageChanged: (i) => setState(() => _photoIndex = i),
+                    itemBuilder: (_, i) => Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: SwapItemImage(
+                        imageUrl: photos[i],
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: _StatusBadge(status: status),
+                ),
+                if (item.featureBadge != null && item.featureBadge!.isNotEmpty)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Text(
-                        listing.category,
-                        overflow: TextOverflow.ellipsis,
+                        item.featureBadge!,
                         style: const TextStyle(
                           fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF111827),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (photos.length > 1)
+                  Positioned(
+                    bottom: 10,
+                    left: 0,
+                    right: 0,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (int i = 0; i < photos.length; i++)
+                          Container(
+                            width: _photoIndex == i ? 16 : 6,
+                            height: 6,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: _photoIndex == i
+                                  ? Colors.white
+                                  : Colors.white38,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Title & condition
+          Text(
+            item.title,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              color: SwapColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _SpecChip(label: 'Condition', value: item.condition),
+              _SpecChip(label: 'Category', value: item.category),
+              _SpecChip(label: 'Brand', value: item.brand),
+              _SpecChip(label: 'Est. Value', value: item.estimatedValue),
+              _SpecChip(label: 'Year / Model', value: item.yearOrModel),
+              if (item.location.isNotEmpty)
+                _SpecChip(label: 'Location', value: item.location),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          const Text(
+            'Description',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: SwapColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.description.isEmpty ? 'No description provided.' : item.description,
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: SwapColors.inkSoft,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          const Text(
+            'Looking to Swap For',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: SwapColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (item.priorities.isEmpty)
+            Text(
+              item.wishlistSummary.isEmpty
+                  ? 'Open to swap offers'
+                  : item.wishlistSummary,
+              style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+            )
+          else
+            for (final p in item.priorities)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: SwapColors.fill,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${p.rank}. ${p.title}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          const SizedBox(height: 16),
+
+          // Owner box
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: SwapColors.fill,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SwapColors.border),
+            ),
+            child: Row(
+              children: [
+                UserAvatar(imageUrl: item.ownerAvatarUrl, size: 42),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.ownerName,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        item.ownerUsername,
+                        style: const TextStyle(
+                          fontSize: 12,
                           color: SwapColors.muted,
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-
-                const SizedBox(height: 7),
-
-                Row(
-                  children: [
-                    _StatusPill(status: listing.status),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: onInspect,
-                      style: TextButton.styleFrom(
-                        foregroundColor: SwapColors.ink,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text(
-                        'Inspect',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
+                Text(
+                  item.cashOffsetAllowed ? 'Cash offset OK' : 'No cash offset',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: SwapColors.inkSoft,
+                  ),
                 ),
               ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-// --------------------------------------------------
-// LISTING INSPECTOR
-// --------------------------------------------------
-
-class _ListingInspector extends StatefulWidget {
-  final _ManagedListing listing;
-  final ValueChanged<_ListingStatus> onUpdateStatus;
-  final VoidCallback onDelete;
-  final VoidCallback onSave;
-
-  const _ListingInspector({
-    super.key,
-    required this.listing,
-    required this.onUpdateStatus,
-    required this.onDelete,
-    required this.onSave,
-  });
-
-  @override
-  State<_ListingInspector> createState() =>
-      _ListingInspectorState();
-}
-
-class _ListingInspectorState extends State<_ListingInspector> {
-  late final TextEditingController _titleController;
-  late final TextEditingController _priceController;
-  late final TextEditingController _descriptionController;
-
-  late String _category;
-  late String _condition;
-
-  @override
-  void initState() {
-    super.initState();
-
-    final listing = widget.listing;
-
-    _titleController = TextEditingController(
-      text: listing.title,
-    );
-
-    _priceController = TextEditingController(
-      text: listing.price,
-    );
-
-    _descriptionController = TextEditingController(
-      text: listing.description,
-    );
-
-    _category = listing.category;
-    _condition = listing.condition;
-  }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _priceController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final listing = widget.listing;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: SwapColors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(
             children: [
-              const Expanded(
-                child: Text(
-                  'Listing Inspector',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: SwapColors.ink,
-                  ),
-                ),
-              ),
-              _StatusPill(status: listing.status),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-
-          Text(
-            'LISTING ID: ${listing.id}',
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: SwapColors.muted,
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.network(
-              listing.imageUrl,
-              height: 160,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                height: 160,
-                color: SwapColors.fill,
-                child: const Icon(Icons.image_not_supported),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          _fieldLabel('Title'),
-
-          TextField(
-            controller: _titleController,
-            decoration: _inputDecoration(),
-          ),
-
-          const SizedBox(height: 14),
-
-          _fieldLabel('Category'),
-
-          DropdownButtonFormField<String>(
-            initialValue: _category,
-            decoration: _inputDecoration(),
-            items: [
-              for (final category in [
-                'Electronics',
-                'Fashion',
-                'Photography',
-                'Books',
-                'Home',
-                'Other',
-              ])
-                DropdownMenuItem(
-                  value: category,
-                  child: Text(category),
-                ),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => _category = value);
-              }
-            },
-          ),
-
-          const SizedBox(height: 14),
-
-          _fieldLabel('Condition'),
-
-          DropdownButtonFormField<String>(
-            initialValue: _condition,
-            decoration: _inputDecoration(),
-            items: [
-              for (final condition in [
-                'MINT',
-                'LIKE NEW',
-                'EXCELLENT',
-                'GOOD',
-                'FAIR',
-              ])
-                DropdownMenuItem(
-                  value: condition,
-                  child: Text(condition),
-                ),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => _condition = value);
-              }
-            },
-          ),
-
-          const SizedBox(height: 14),
-
-          _fieldLabel('Asking Price'),
-
-          TextField(
-            controller: _priceController,
-            decoration: _inputDecoration(),
-          ),
-
-          const SizedBox(height: 14),
-
-          _fieldLabel('Description'),
-
-          TextField(
-            controller: _descriptionController,
-            maxLines: 4,
-            decoration: _inputDecoration(),
-          ),
-
-          const SizedBox(height: 10),
-
-          Text(
-            'Seller: ${listing.ownerName}',
-            style: const TextStyle(
-              fontSize: 12,
-              color: SwapColors.muted,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          // APPROVE
-          SizedBox(
-            height: 46,
-            child: ElevatedButton(
-              onPressed: () => widget.onUpdateStatus(
-                _ListingStatus.approved,
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(9),
-                ),
-              ),
-              child: const Text(
-                'Approve Listing',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 9),
-
-          // REJECT
-          SizedBox(
-            height: 46,
-            child: OutlinedButton(
-              onPressed: () => widget.onUpdateStatus(
-                _ListingStatus.rejected,
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: SwapColors.ink,
-                side: const BorderSide(
-                  color: SwapColors.border,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(9),
-                ),
-              ),
-              child: const Text('Reject Listing'),
-            ),
-          ),
-
-          const SizedBox(height: 9),
-
-          // SAVE CHANGES
-          SizedBox(
-            height: 44,
-            child: ElevatedButton(
-              onPressed: () {
-                if (_titleController.text.trim().isEmpty ||
-                    _priceController.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Title and price are required.',
+              // Only show valid state-transition buttons for current status:
+              if (status != _ListingStatus.rejected)
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SwapColors.danger,
+                      side: const BorderSide(color: SwapColors.border),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                  );
-                  return;
-                }
-
-                setState(() {
-                  listing.title = _titleController.text.trim();
-                  listing.category = _category;
-                  listing.condition = _condition;
-                  listing.price = _priceController.text.trim();
-                  listing.description =
-                      _descriptionController.text.trim();
-                });
-
-                widget.onSave();
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Changes saved successfully.'),
+                    onPressed:
+                        _busy ? null : () => _changeStatus(_ListingStatus.rejected),
+                    child: Text(
+                      status == _ListingStatus.approved
+                          ? 'Unpublish / Reject'
+                          : 'Reject Listing',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: SwapColors.fill,
-                foregroundColor: SwapColors.ink,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(9),
                 ),
-              ),
-              child: const Text('Save Changes'),
-            ),
-          ),
-
-          const SizedBox(height: 9),
-
-          // DELETE
-          SizedBox(
-            height: 44,
-            child: ElevatedButton(
-              onPressed: widget.onDelete,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFEE2E2),
-                foregroundColor: SwapColors.danger,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(9),
+              if (status == _ListingStatus.pending) const SizedBox(width: 10),
+              if (status != _ListingStatus.approved)
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: SwapColors.ink,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed:
+                        _busy ? null : () => _changeStatus(_ListingStatus.approved),
+                    child: const Text(
+                      'Approve Listing',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
                 ),
-              ),
-              child: const Text('Delete Listing'),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-// --------------------------------------------------
-// REUSABLE WIDGETS
-// --------------------------------------------------
+class _SpecChip extends StatelessWidget {
+  final String label;
+  final String value;
 
-class _StatusPill extends StatelessWidget {
-  final _ListingStatus status;
-
-  const _StatusPill({required this.status});
+  const _SpecChip({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
-    final (background, foreground) = switch (status) {
-      _ListingStatus.pending => (
-          const Color(0xFFFFF7ED),
-          SwapColors.warning,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: SwapColors.fill,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: SwapColors.border),
+      ),
+      child: Text(
+        '$label: $value',
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: SwapColors.ink,
         ),
-      _ListingStatus.approved => (
-          SwapColors.ink,
-          Colors.white,
-        ),
-      _ListingStatus.rejected => (
-          const Color(0xFFFEE2E2),
-          SwapColors.danger,
-        ),
-    };
+      ),
+    );
+  }
+}
 
-    return _Pill(
-      text: status.label,
-      background: background,
-      foreground: foreground,
+class _EditField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final int maxLines;
+
+  const _EditField({
+    required this.label,
+    required this.controller,
+    this.maxLines = 1,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: SwapColors.muted,
+          ),
+        ),
+        const SizedBox(height: 5),
+        TextField(
+          controller: controller,
+          maxLines: maxLines,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: SwapColors.fill,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  final _ListingStatus status;
+
+  const _StatusBadge({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color bg, Color fg) = switch (status) {
+      _ListingStatus.approved => (const Color(0xFFECFDF5), const Color(0xFF047857)),
+      _ListingStatus.pending => (const Color(0xFFFEF3C7), const Color(0xFF92400E)),
+      _ListingStatus.rejected => (const Color(0xFFFEF2F2), SwapColors.danger),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        status.label,
+        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg),
+      ),
     );
   }
 }
 
 class _Pill extends StatelessWidget {
   final String text;
-  final Color background;
-  final Color foreground;
+  final Color? background;
+  final Color? foreground;
 
   const _Pill({
     required this.text,
-    this.background = SwapColors.fill,
-    this.foreground = SwapColors.ink,
+    this.background,
+    this.foreground,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
+        color: background ?? Colors.white,
+        borderRadius: BorderRadius.circular(999),
+        border: background == null ? Border.all(color: SwapColors.border) : null,
       ),
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: 11.5,
           fontWeight: FontWeight.w700,
-          color: foreground,
+          color: foreground ?? SwapColors.ink,
         ),
       ),
     );
   }
 }
 
-class _FilterMenu extends StatelessWidget {
-  final String name;
-  final String? selected;
-  final List<String> options;
-  final ValueChanged<String?> onSelected;
+class _FilterDropdown<T> extends StatelessWidget {
+  final String tooltip;
+  final T value;
+  final String label;
+  final List<T> items;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onChanged;
 
-  const _FilterMenu({
-    required this.name,
-    required this.selected,
-    required this.options,
-    required this.onSelected,
+  const _FilterDropdown({
+    required this.tooltip,
+    required this.value,
+    required this.label,
+    required this.items,
+    required this.labelOf,
+    required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: 'Filter by $name',
-      position: PopupMenuPosition.under,
-      onSelected: (value) {
-        onSelected(value == 'All' ? null : value);
-      },
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: SwapColors.border),
+      ),
+      onSelected: onChanged,
       itemBuilder: (_) => [
-        const PopupMenuItem(
-          value: 'All',
-          child: Text('All'),
-        ),
-        for (final option in options)
-          PopupMenuItem(
-            value: option,
-            child: Text(option),
+        for (final item in items)
+          PopupMenuItem<T>(
+            value: item,
+            child: Row(
+              children: [
+                if (item == value)
+                  const Icon(Icons.check_rounded, size: 16, color: SwapColors.ink)
+                else
+                  const SizedBox(width: 16),
+                const SizedBox(width: 8),
+                Text(labelOf(item), style: const TextStyle(fontSize: 13.5)),
+              ],
+            ),
           ),
       ],
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 10,
-        ),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: SwapColors.fill,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: SwapColors.border,
-          ),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
             Expanded(
               child: Text(
-                '$name: ${selected ?? 'All'}',
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                   color: SwapColors.ink,
                 ),
@@ -1036,55 +1148,10 @@ class _FilterMenu extends StatelessWidget {
   }
 }
 
-// --------------------------------------------------
-// FIELD HELPERS
-// --------------------------------------------------
-
-Widget _fieldLabel(String label) {
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Text(
-      label,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: SwapColors.ink,
-      ),
-    ),
-  );
-}
-
-InputDecoration _inputDecoration() {
-  return InputDecoration(
-    filled: true,
-    fillColor: SwapColors.fill,
-    isDense: true,
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 12,
-      vertical: 12,
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
-      borderSide: const BorderSide(
-        color: SwapColors.border,
-      ),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
-      borderSide: const BorderSide(
-        color: SwapColors.ink,
-      ),
-    ),
-  );
-}
-
-BoxDecoration _cardDecoration({bool highlighted = false}) {
+BoxDecoration _cardDecoration() {
   return BoxDecoration(
     color: Colors.white,
-    borderRadius: BorderRadius.circular(12),
-    border: Border.all(
-      color: highlighted ? SwapColors.ink : SwapColors.border,
-      width: highlighted ? 1.5 : 1,
-    ),
+    borderRadius: BorderRadius.circular(14),
+    border: Border.all(color: SwapColors.border),
   );
 }

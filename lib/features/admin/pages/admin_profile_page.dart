@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../core/state/auth_provider.dart';
+import '../../../core/state/provider_ext.dart';
 import '../../../core/theme/swap_colors.dart';
 import '../../auth/auth_navigation.dart';
 import '../../profile/edit_profile_page.dart';
@@ -45,15 +47,20 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
     action();
   }
 
+  UserProfile get _currentAdmin =>
+      maybeRead<AuthProvider>(context)?.currentUser ?? _adminUser;
+
   Future<void> _openEditProfile() async {
     final updated = await Navigator.of(context).push<UserProfile>(
       MaterialPageRoute(
-        builder: (_) => EditProfilePage(user: _adminUser),
+        builder: (_) => EditProfilePage(user: _currentAdmin),
       ),
     );
 
     if (updated != null && mounted) {
-      setState(() => _adminUser = updated);
+      if (maybeRead<AuthProvider>(context) == null) {
+        setState(() => _adminUser = updated);
+      }
       _showSnack('Profile updated');
     }
   }
@@ -99,6 +106,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final user = maybeWatch<AuthProvider>(context)?.currentUser ?? _adminUser;
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: Colors.white,
@@ -114,7 +122,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
           children: [
             Flexible(
               child: Text(
-                '@${_adminUser.username}',
+                '@${user.username}',
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 17,
@@ -123,7 +131,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                 ),
               ),
             ),
-            if (_adminUser.isVerified) ...[
+            if (user.isVerified) ...[
               const SizedBox(width: 4),
               const Icon(
                 Icons.verified,
@@ -147,7 +155,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
 
       // Same drawer used by the regular profile page
       endDrawer: ProfileDrawer(
-        user: _adminUser,
+        user: user,
         onEditProfile: () => _fromDrawer(_openEditProfile),
         onSettings: () => _fromDrawer(
           () => _push(const SettingsPage()),
@@ -175,7 +183,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                 children: [
                   // Admin profile header
                   ProfileHeader(
-                    user: _adminUser,
+                    user: user,
                     onAvatarTap: _openEditProfile,
                   ),
 

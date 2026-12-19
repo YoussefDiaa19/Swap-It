@@ -19,6 +19,7 @@ enum ListingStatus {
 class MyListing {
   final SwapItem item;
   final ListingStatus status;
+  final String moderationStatus;
   final int offersCount;
 
   /// Who the item is being / was swapped with (vault + history tabs).
@@ -29,14 +30,21 @@ class MyListing {
     required this.item,
     required this.status,
     required this.addedAt,
+    this.moderationStatus = 'approved',
     this.offersCount = 0,
     this.tradePartner,
   });
 
-  MyListing copyWith({ListingStatus? status, String? tradePartner}) {
+  MyListing copyWith({
+    SwapItem? item,
+    ListingStatus? status,
+    String? moderationStatus,
+    String? tradePartner,
+  }) {
     return MyListing(
-      item: item,
+      item: item ?? this.item,
       status: status ?? this.status,
+      moderationStatus: moderationStatus ?? this.moderationStatus,
       addedAt: addedAt,
       offersCount: offersCount,
       tradePartner: tradePartner ?? this.tradePartner,

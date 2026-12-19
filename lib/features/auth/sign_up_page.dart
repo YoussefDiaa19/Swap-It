@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/state/auth_provider.dart';
+import '../../core/state/provider_ext.dart';
 import '../../core/theme/swap_colors.dart';
 import '../profile/legal_page.dart';
 import 'auth_navigation.dart';
@@ -6,8 +8,7 @@ import 'auth_validators.dart';
 import 'widgets/auth_buttons.dart';
 import 'widgets/auth_text_field.dart';
 
-/// Sign Up placeholder: name, username, email, password (+confirm) and
-/// a terms checkbox. Validation is local; no account is really created.
+/// Sign Up screen wired to Supabase Auth + validation.
 class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
 
@@ -23,9 +24,38 @@ class _SignUpPageState extends State<SignUpPage> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _isLoading = false;
+  bool _awaitingOAuth = false;
+  bool _oauthHandled = false;
+  String? _errorText;
+  AuthProvider? _watchedAuth;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = maybeRead<AuthProvider>(context);
+    if (_watchedAuth != auth) {
+      _watchedAuth?.removeListener(_onAuthStateChanged);
+      _watchedAuth = auth;
+      _watchedAuth?.addListener(_onAuthStateChanged);
+    }
+  }
+
+  void _onAuthStateChanged() {
+    final auth = _watchedAuth;
+    if (!mounted || auth == null || !_awaitingOAuth || _oauthHandled) return;
+    if (!auth.isGuest) {
+      _oauthHandled = true;
+      _awaitingOAuth = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AuthNavigation.enterApp(context, message: 'Welcome to SwapIt!');
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _watchedAuth?.removeListener(_onAuthStateChanged);
     _nameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
@@ -38,22 +68,74 @@ class _SignUpPageState extends State<SignUpPage> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
-    // TODO(supabase): replace with supabase.auth.signUp(...) + insert profile row
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    setState(() {
+      _isLoading = true;
+      _errorText = null;
+    });
+
+    final auth = maybeRead<AuthProvider>(context);
+    SignUpResult result = SignUpResult.signedIn;
+    String? error;
+
+    if (auth != null) {
+      result = await auth.signUp(
+        fullName: _nameController.text,
+        username: _usernameController.text,
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+      error = auth.errorMessage;
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+
     if (!mounted) return;
     setState(() => _isLoading = false);
-    AuthNavigation.enterApp(
-      context,
-      message: 'Welcome to SwapIt, ${_nameController.text.trim().split(' ').first}!',
-    );
+
+    switch (result) {
+      case SignUpResult.signedIn:
+        AuthNavigation.enterApp(
+          context,
+          message:
+              'Welcome to SwapIt, ${_nameController.text.trim().split(' ').first}!',
+        );
+      case SignUpResult.needsEmailConfirmation:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Account created! Check your email to confirm, then sign in.',
+            ),
+          ),
+        );
+        Navigator.pop(context);
+      case SignUpResult.error:
+        setState(() {
+          _errorText = error ?? 'Could not create account.';
+        });
+    }
   }
 
-  void _onSocialTap(SocialProvider provider) {
+  Future<void> _onSocialTap(SocialProvider provider) async {
+    if (provider == SocialProvider.google) {
+      final auth = maybeRead<AuthProvider>(context);
+      if (auth != null) {
+        _awaitingOAuth = true;
+        final ok = await auth.signInWithGoogle();
+        if (!ok && mounted) {
+          _awaitingOAuth = false;
+          setState(() {
+            _errorText =
+                auth.errorMessage ?? 'Could not launch Google Sign-In.';
+          });
+        }
+        return;
+      }
+    }
     final name = provider == SocialProvider.google ? 'Google' : 'Apple';
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$name sign-up will work once Supabase auth is connected.'),
+        content: Text('$name sign-up can be enabled in Supabase Providers.'),
       ),
     );
   }
@@ -102,14 +184,40 @@ class _SignUpPageState extends State<SignUpPage> {
                         ),
                       ),
                       const SizedBox(height: 20),
+                      if (_errorText != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                size: 18,
+                                color: SwapColors.danger,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _errorText!,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: SwapColors.danger,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       SocialAuthButton(
                         provider: SocialProvider.google,
                         onPressed: () => _onSocialTap(SocialProvider.google),
-                      ),
-                      const SizedBox(height: 10),
-                      SocialAuthButton(
-                        provider: SocialProvider.apple,
-                        onPressed: () => _onSocialTap(SocialProvider.apple),
                       ),
                       const SizedBox(height: 18),
                       const OrDivider(),

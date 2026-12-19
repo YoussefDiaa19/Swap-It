@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
+import '../../home/widgets/swap_item_image.dart';
 
-/// Photo upload placeholder. No picker is wired yet: tapping "Add" simply
-/// adds a placeholder tile (max [maxPhotos]).
+/// Photo upload strip displaying real picked photos (from Camera or Gallery)
+/// along with an "Add photo" tile up to [maxPhotos].
 class PhotoUploadSection extends StatelessWidget {
-  final int photoCount;
+  final List<String> photoPaths;
   final int maxPhotos;
   final VoidCallback onAdd;
   final ValueChanged<int> onRemove;
 
   const PhotoUploadSection({
     super.key,
-    required this.photoCount,
+    required this.photoPaths,
     required this.onAdd,
     required this.onRemove,
     this.maxPhotos = 5,
@@ -23,8 +24,9 @@ class PhotoUploadSection extends StatelessWidget {
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          if (photoCount < maxPhotos) _buildAddTile(),
-          for (int i = 0; i < photoCount; i++) _buildPhotoTile(i),
+          if (photoPaths.length < maxPhotos) _buildAddTile(),
+          for (int i = 0; i < photoPaths.length; i++)
+            _buildPhotoTile(i, photoPaths[i]),
         ],
       ),
     );
@@ -63,7 +65,7 @@ class PhotoUploadSection extends StatelessWidget {
     );
   }
 
-  Widget _buildPhotoTile(int index) {
+  Widget _buildPhotoTile(int index, String path) {
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: Stack(
@@ -76,12 +78,13 @@ class PhotoUploadSection extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: const Color(0xFFE5E7EB)),
             ),
-            child: Center(
-              child: Icon(
-                index == 0 ? Icons.star_rounded : Icons.image_outlined,
-                color: const Color(0xFF9CA3AF),
-                size: 30,
-              ),
+            child: SwapItemImage(
+              imageUrl: path,
+              width: 96,
+              height: 96,
+              borderRadius: BorderRadius.circular(13),
+              fallbackIcon:
+                  index == 0 ? Icons.star_rounded : Icons.image_outlined,
             ),
           ),
           Positioned(

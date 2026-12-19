@@ -61,7 +61,15 @@ class MyListingCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _Badge(text: item.condition),
-                        if (listing.status == ListingStatus.active &&
+                        if (listing.moderationStatus != 'approved') ...[
+                          const SizedBox(height: 6),
+                          _Badge(
+                            text: listing.moderationStatus == 'rejected'
+                                ? 'REJECTED'
+                                : 'PENDING REVIEW',
+                            dark: true,
+                          ),
+                        ] else if (listing.status == ListingStatus.active &&
                             listing.offersCount > 0) ...[
                           const SizedBox(height: 6),
                           _Badge(

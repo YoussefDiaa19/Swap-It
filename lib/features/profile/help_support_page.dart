@@ -173,8 +173,8 @@ class _HelpSupportPageState extends State<HelpSupportPage> {
             children: [
               _QuickAction(
                 icon: Icons.chat_bubble_outline_rounded,
-                label: 'Live chat',
-                onTap: () => _snack('Live chat with support is coming soon.'),
+                label: 'Support Chat',
+                onTap: _reportProblem,
               ),
               const SizedBox(width: 10),
               _QuickAction(

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/state/listings_provider.dart';
+import '../../core/state/provider_ext.dart';
 import '../create_listing/create_listing_page.dart';
 import '../home/item_details_page.dart';
 import '../home/models/swap_item.dart';
@@ -6,12 +8,7 @@ import '../home/widgets/item_card.dart';
 import 'favorites_controller.dart';
 import 'widgets/favorites_empty_state.dart';
 
-/// Favorites and bookmarked items screen.
-///
-/// - 2-column grid of saved items (reuses the Home [ItemCard])
-/// - Empty state when nothing is saved
-/// - Un-favorite with an "Undo" snackbar
-/// - Entry point to the "List an Item" form
+/// Favorites and bookmarked items screen synced with [ListingsProvider].
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
 
@@ -20,11 +17,11 @@ class FavoritesPage extends StatefulWidget {
 }
 
 class _FavoritesPageState extends State<FavoritesPage> {
-  final FavoritesController _controller = FavoritesController();
+  final FavoritesController _fallbackController = FavoritesController();
 
   @override
   void dispose() {
-    _controller.dispose();
+    _fallbackController.dispose();
     super.dispose();
   }
 
@@ -42,25 +39,45 @@ class _FavoritesPageState extends State<FavoritesPage> {
     );
   }
 
-  void _removeFavorite(SwapItem item) {
-    final index = _controller.remove(item.id);
-    if (index == -1) return;
+  void _removeFavorite(SwapItem item, ListingsProvider? listings) {
     final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Removed ${item.shortTitle} from favorites'),
-        duration: const Duration(seconds: 3),
-        action: SnackBarAction(
-          label: 'UNDO',
-          onPressed: () => _controller.restore(item, index),
+    if (listings != null) {
+      listings.setFavorite(item.id, false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Removed ${item.shortTitle} from favorites'),
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(
+              label: 'UNDO',
+              onPressed: () => listings.setFavorite(item.id, true),
+            ),
+          ),
+        );
+      return;
+    }
+
+    final index = _fallbackController.remove(item.id);
+    if (index == -1) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Removed ${item.shortTitle} from favorites'),
+          duration: const Duration(seconds: 3),
+          action: SnackBarAction(
+            label: 'UNDO',
+            onPressed: () => _fallbackController.restore(item, index),
+          ),
         ),
-      ),
-    );
+      );
   }
 
   @override
   Widget build(BuildContext context) {
+    final listings = maybeWatch<ListingsProvider>(context);
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -73,34 +90,38 @@ class _FavoritesPageState extends State<FavoritesPage> {
           ),
         ],
       ),
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          if (_controller.isEmpty) {
-            return FavoritesEmptyState(onListItemTap: _openCreateListing);
-          }
-          final items = _controller.items;
-          return GridView.builder(
-            padding: const EdgeInsets.all(16),
-            physics: const BouncingScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.64,
+      body: listings != null
+          ? _buildBody(listings.favoriteItems, listings)
+          : ListenableBuilder(
+              listenable: _fallbackController,
+              builder: (context, _) =>
+                  _buildBody(_fallbackController.items, null),
             ),
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final item = items[index];
-              return ItemCard(
-                item: item,
-                onTap: () => _openDetails(item),
-                onFavoriteTap: () => _removeFavorite(item),
-              );
-            },
-          );
-        },
+    );
+  }
+
+  Widget _buildBody(List<SwapItem> items, ListingsProvider? listings) {
+    if (items.isEmpty) {
+      return FavoritesEmptyState(onListItemTap: _openCreateListing);
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(16),
+      physics: const BouncingScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.64,
       ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return ItemCard(
+          item: item,
+          onTap: () => _openDetails(item),
+          onFavoriteTap: () => _removeFavorite(item, listings),
+        );
+      },
     );
   }
 }

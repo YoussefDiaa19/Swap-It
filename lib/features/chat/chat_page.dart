@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../core/config/supabase_config.dart';
 import '../../core/state/blocked_users_store.dart';
+import '../../core/state/chat_provider.dart';
+import '../../core/state/provider_ext.dart';
 import '../../core/widgets/user_avatar.dart';
 import 'data/mock_chat_data.dart';
 import 'models/chat_models.dart';
@@ -21,7 +24,9 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
-    _conversations = List<ChatConversation>.from(initialConversations);
+    _conversations = SupabaseConfig.isInitialized
+        ? []
+        : List<ChatConversation>.from(initialConversations);
   }
 
   @override
@@ -30,8 +35,8 @@ class _ChatPageState extends State<ChatPage> {
     super.dispose();
   }
 
-  List<ChatConversation> get _filteredConversations {
-    return _conversations.where((conv) {
+  List<ChatConversation> _filterList(List<ChatConversation> source) {
+    return source.where((conv) {
       final matchesFilter = switch (_selectedFilter) {
         ChatFilter.all => true,
         ChatFilter.pendingOffers => conv.isPendingOffer,
@@ -50,27 +55,37 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _openChat(ChatConversation conversation) async {
+    final chatProvider = maybeRead<ChatProvider>(context);
+    chatProvider?.setActiveChat(conversation.id);
     final updated = await Navigator.push<ChatConversation>(
       context,
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(conversation: conversation),
       ),
     );
+    chatProvider?.setActiveChat(null);
 
     if (updated != null) {
-      setState(() {
-        final index = _conversations.indexWhere((c) => c.id == updated.id);
-        if (index != -1) {
-          _conversations[index] = updated.copyWith(hasUnread: false);
-        }
-      });
+      if (chatProvider != null) {
+        chatProvider.updateConversation(updated.copyWith(hasUnread: false, unreadCount: 0));
+      } else {
+        setState(() {
+          final index = _conversations.indexWhere((c) => c.id == updated.id);
+          if (index != -1) {
+            _conversations[index] =
+                updated.copyWith(hasUnread: false, unreadCount: 0);
+          }
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount = _conversations.where((c) => c.isPendingOffer).length;
-    final items = _filteredConversations;
+    final chatProvider = maybeWatch<ChatProvider>(context);
+    final allConversations = chatProvider?.conversations ?? _conversations;
+    final pendingCount = allConversations.where((c) => c.isPendingOffer).length;
+    final items = _filterList(allConversations);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -100,11 +115,14 @@ class _ChatPageState extends State<ChatPage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Open Featured Swap Chat',
-            icon: const Icon(Icons.edit_square, size: 20),
-            onPressed: () {
-              if (_conversations.isNotEmpty) {
-                _openChat(_conversations.first);
+            tooltip: 'Refresh Chats',
+            icon: const Icon(Icons.refresh_rounded, size: 20),
+            onPressed: () async {
+              final provider = maybeRead<ChatProvider>(context);
+              if (provider != null) {
+                await provider.loadFromSupabase();
+              } else if (allConversations.isNotEmpty) {
+                _openChat(allConversations.first);
               }
             },
           ),
@@ -114,9 +132,13 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        children: [
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await maybeRead<ChatProvider>(context)?.loadFromSupabase();
+        },
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          children: [
           TextField(
             controller: _searchController,
             onChanged: (value) => setState(() => _searchQuery = value),
@@ -221,9 +243,9 @@ class _ChatPageState extends State<ChatPage> {
                   const SizedBox(width: 8),
                   ElevatedButton(
                     onPressed: () {
-                      final firstPending = _conversations.firstWhere(
+                      final firstPending = allConversations.firstWhere(
                         (c) => c.isPendingOffer,
-                        orElse: () => _conversations.first,
+                        orElse: () => allConversations.first,
                       );
                       _openChat(firstPending);
                     },
@@ -249,12 +271,25 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
           if (items.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
               child: Center(
-                child: Text(
-                  'No matching swap conversations found.',
-                  style: TextStyle(color: Color(0xFF6B7280)),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 36,
+                      color: Color(0xFF9CA3AF),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      allConversations.isEmpty
+                          ? 'No chats yet. Tap "Propose a Swap" on any item to start chatting!'
+                          : 'No matching swap conversations found.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFF6B7280)),
+                    ),
+                  ],
                 ),
               ),
             )
@@ -284,6 +319,7 @@ class _ChatPageState extends State<ChatPage> {
           ),
           const SizedBox(height: 20),
         ],
+      ),
       ),
     );
   }
@@ -413,14 +449,29 @@ class _ConversationTile extends StatelessWidget {
                                 color: Color(0xFF6B7280),
                               ),
                             ),
-                            if (conversation.hasUnread && !isBlocked) ...[
-                              const SizedBox(width: 5),
+                            if (!isBlocked &&
+                                (conversation.unreadCount > 0 ||
+                                    conversation.hasUnread)) ...[
+                              const SizedBox(width: 6),
                               Container(
-                                width: 7,
-                                height: 7,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF111827),
-                                  shape: BoxShape.circle,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                constraints: const BoxConstraints(minWidth: 18),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF111827),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${conversation.unreadCount > 0 ? conversation.unreadCount : 1}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    height: 1.1,
+                                  ),
                                 ),
                               ),
                             ],

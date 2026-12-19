@@ -1,24 +1,20 @@
 import 'package:flutter/material.dart';
+import '../../../core/state/auth_provider.dart';
+import '../../../core/state/provider_ext.dart';
 import '../../../core/theme/swap_colors.dart';
 import '../auth_navigation.dart';
 import '../auth_validators.dart';
+import '../forgot_password_page.dart';
 import 'auth_buttons.dart';
 import 'auth_text_field.dart';
 
-/// The Sign In content from the mockup (logo, title, social buttons,
-/// email + password, "Continue with Email", sign-up link).
-///
-/// It is a plain widget so it can live both inside the full
-/// [SignInPage] and inside the bottom sheet from `showSignInSheet`.
+/// The Sign In content (logo, title, social buttons, email + password,
+/// Forgot Password navigation, "Continue with Email", sign-up link).
 class SignInForm extends StatefulWidget {
   final VoidCallback onSignedIn;
   final VoidCallback? onAdminSignedIn;
   final VoidCallback onSignUpTap;
-
-  /// When set, an ✕ button is shown (used by the bottom sheet).
   final VoidCallback? onClose;
-
-  /// When set, a "Continue as guest" link is shown.
   final VoidCallback? onGuestTap;
 
   const SignInForm({
@@ -39,35 +35,98 @@ class _SignInFormState extends State<SignInForm> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  bool _awaitingOAuth = false;
+  bool _oauthHandled = false;
+  String? _errorText;
+  AuthProvider? _watchedAuth;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = maybeRead<AuthProvider>(context);
+    if (_watchedAuth != auth) {
+      _watchedAuth?.removeListener(_onAuthStateChanged);
+      _watchedAuth = auth;
+      _watchedAuth?.addListener(_onAuthStateChanged);
+    }
+  }
+
+  void _onAuthStateChanged() {
+    final auth = _watchedAuth;
+    if (!mounted || auth == null || !_awaitingOAuth || _oauthHandled) return;
+    if (!auth.isGuest) {
+      _oauthHandled = true;
+      _awaitingOAuth = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (auth.isAdmin) {
+          if (widget.onAdminSignedIn != null) {
+            widget.onAdminSignedIn!();
+          } else {
+            AuthNavigation.enterAdmin(context);
+          }
+        } else {
+          widget.onSignedIn();
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _watchedAuth?.removeListener(_onAuthStateChanged);
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  static const String _adminEmail = 'admin@gmail.com';
-  static const String _adminPassword = '12345678';
-
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
-    // TODO(supabase): replace with supabase.auth.signInWithPassword(...)
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _errorText = null;
+    });
 
+    final auth = maybeRead<AuthProvider>(context);
+    if (auth != null) {
+      final result = await auth.signIn(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      switch (result) {
+        case AuthResult.admin:
+          if (widget.onAdminSignedIn != null) {
+            widget.onAdminSignedIn!();
+          } else {
+            AuthNavigation.enterAdmin(context);
+          }
+        case AuthResult.user:
+          widget.onSignedIn();
+        case AuthResult.error:
+          setState(() {
+            _errorText = auth.errorMessage ?? 'Invalid email or password.';
+          });
+      }
+      return;
+    }
+
+    // Fallback when SignInPage is tested standalone without MultiProvider.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
     final email = _emailController.text.trim().toLowerCase();
     final password = _passwordController.text;
 
-    if (email == _adminEmail) {
-      if (password != _adminPassword) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Incorrect password for admin account.')),
-        );
+    if (email == AuthProvider.adminEmail) {
+      if (password != AuthProvider.adminPassword) {
+        setState(() {
+          _isLoading = false;
+          _errorText = 'Incorrect password for admin account.';
+        });
         return;
       }
       setState(() => _isLoading = false);
@@ -83,55 +142,39 @@ class _SignInFormState extends State<SignInForm> {
     widget.onSignedIn();
   }
 
-  void _onSocialTap(SocialProvider provider) {
+  Future<void> _onSocialTap(SocialProvider provider) async {
+    if (provider == SocialProvider.google) {
+      final auth = maybeRead<AuthProvider>(context);
+      if (auth != null) {
+        _awaitingOAuth = true;
+        final ok = await auth.signInWithGoogle();
+        if (!ok && mounted) {
+          _awaitingOAuth = false;
+          setState(() {
+            _errorText =
+                auth.errorMessage ?? 'Could not launch Google Sign-In.';
+          });
+        }
+        return;
+      }
+    }
     final name = provider == SocialProvider.google ? 'Google' : 'Apple';
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$name sign-in will work once Supabase auth is connected.'),
+        content: Text('$name OAuth sign-in can be enabled in Supabase Providers.'),
       ),
     );
   }
 
-  Future<void> _onForgotPassword() async {
-    final controller = TextEditingController(text: _emailController.text);
-    final sent = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              "Enter your email and we'll send you a reset link.",
-              style: TextStyle(color: SwapColors.muted),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(hintText: 'alex@example.com'),
-            ),
-          ],
+  void _onForgotPassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordPage(
+          initialEmail: _emailController.text.trim(),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Send link'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
-    if (sent == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('If that email exists, a reset link is on its way.')),
-      );
-    }
   }
 
   @override
@@ -143,7 +186,6 @@ class _SignInFormState extends State<SignInForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Logo + optional close button
             Row(
               children: [
                 Container(
@@ -193,14 +235,41 @@ class _SignInFormState extends State<SignInForm> {
             ),
             const SizedBox(height: 20),
 
+            if (_errorText != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: SwapColors.danger,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorText!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: SwapColors.danger,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
             SocialAuthButton(
               provider: SocialProvider.google,
               onPressed: () => _onSocialTap(SocialProvider.google),
-            ),
-            const SizedBox(height: 10),
-            SocialAuthButton(
-              provider: SocialProvider.apple,
-              onPressed: () => _onSocialTap(SocialProvider.apple),
             ),
             const SizedBox(height: 18),
             const OrDivider(),
@@ -233,6 +302,7 @@ class _SignInFormState extends State<SignInForm> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: SwapColors.inkSoft,
+                    decoration: TextDecoration.underline,
                   ),
                 ),
               ),

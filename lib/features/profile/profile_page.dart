@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/config/supabase_config.dart';
+import '../../core/state/auth_provider.dart';
+import '../../core/state/listings_provider.dart';
+import '../../core/state/provider_ext.dart';
 import '../../core/theme/swap_colors.dart';
 import '../auth/auth_navigation.dart';
 import '../create_listing/create_listing_page.dart';
@@ -10,6 +14,7 @@ import 'help_support_page.dart';
 import 'legal_page.dart';
 import 'models/my_listing.dart';
 import 'models/user_profile.dart';
+import 'saved_drafts_page.dart';
 import 'settings_page.dart';
 import 'widgets/listing_tab_bar.dart';
 import 'widgets/listings_empty_state.dart';
@@ -39,15 +44,19 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  UserProfile _user = mockCurrentUser;
-  final List<MyListing> _listings = List.of(mockMyListings);
+  UserProfile _fallbackUser = mockCurrentUser;
+  final List<MyListing> _fallbackListings =
+      SupabaseConfig.isInitialized ? [] : List.of(mockMyListings);
   ListingStatus _selectedTab = ListingStatus.active;
   bool _sortAlphabetically = false;
 
+  UserProfile get _currentUser =>
+      maybeRead<AuthProvider>(context)?.currentUser ?? _fallbackUser;
+
   // ---------------------------------------------------------------- data
 
-  List<MyListing> get _visibleListings {
-    final list = _listings.where((l) => l.status == _selectedTab).toList();
+  List<MyListing> _visibleListingsFor(List<MyListing> source) {
+    final list = source.where((l) => l.status == _selectedTab).toList();
     if (_sortAlphabetically) {
       list.sort((a, b) =>
           a.item.title.toLowerCase().compareTo(b.item.title.toLowerCase()));
@@ -57,9 +66,9 @@ class _ProfilePageState extends State<ProfilePage> {
     return list;
   }
 
-  Map<ListingStatus, int> get _counts => {
+  Map<ListingStatus, int> _countsFor(List<MyListing> source) => {
         for (final status in ListingStatus.values)
-          status: _listings.where((l) => l.status == status).length,
+          status: source.where((l) => l.status == status).length,
       };
 
   // ----------------------------------------------------------- navigation
@@ -79,12 +88,19 @@ class _ProfilePageState extends State<ProfilePage> {
       MaterialPageRoute(builder: (_) => const CreateListingPage()),
     );
     if (newItem == null || !mounted) return;
+    if (maybeRead<ListingsProvider>(context) == null) {
+      setState(() {
+        _fallbackListings.insert(
+          0,
+          MyListing(
+            item: newItem,
+            status: ListingStatus.active,
+            addedAt: DateTime.now(),
+          ),
+        );
+      });
+    }
     setState(() {
-      _listings.add(MyListing(
-        item: newItem,
-        status: ListingStatus.active,
-        addedAt: DateTime.now(),
-      ));
       _selectedTab = ListingStatus.active;
       _sortAlphabetically = false;
     });
@@ -92,16 +108,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> _openEditProfile() async {
     final updated = await Navigator.of(context).push<UserProfile>(
-      MaterialPageRoute(builder: (_) => EditProfilePage(user: _user)),
+      MaterialPageRoute(builder: (_) => EditProfilePage(user: _currentUser)),
     );
     if (updated != null && mounted) {
-      setState(() => _user = updated);
+      if (maybeRead<AuthProvider>(context) == null) {
+        setState(() => _fallbackUser = updated);
+      }
       _showSnack('Profile updated');
     }
   }
 
   Future<void> _shareProfile() async {
-    final link = 'https://swapit.app/@${_user.username}';
+    final link = 'https://swapit.app/@${_currentUser.username}';
     await Clipboard.setData(ClipboardData(text: link));
     _showSnack('Profile link copied: $link');
   }
@@ -132,23 +150,38 @@ class _ProfilePageState extends State<ProfilePage> {
 
   // -------------------------------------------------------- card actions
 
-  void _replaceListing(MyListing oldListing, MyListing newListing) {
-    final index = _listings.indexOf(oldListing);
-    if (index != -1) setState(() => _listings[index] = newListing);
+  void _replaceListing(MyListing oldListing, ListingStatus status, {String? tradePartner}) {
+    final provider = maybeRead<ListingsProvider>(context);
+    if (provider != null) {
+      provider.updateMyListingStatus(oldListing, status, tradePartner: tradePartner);
+      return;
+    }
+    final index = _fallbackListings.indexOf(oldListing);
+    if (index != -1) {
+      setState(
+        () => _fallbackListings[index] =
+            oldListing.copyWith(status: status, tradePartner: tradePartner),
+      );
+    }
   }
 
   Future<void> _onListingAction(MyListing listing, ListingAction action) async {
     switch (action) {
       case ListingAction.edit:
-        _showSnack('Editing listings will be enabled with the backend.');
+        await Navigator.of(context).push<SwapItem>(
+          MaterialPageRoute(
+            builder: (_) => CreateListingPage(existingItem: listing.item),
+          ),
+        );
       case ListingAction.markSwapped:
         _replaceListing(
           listing,
-          listing.copyWith(status: ListingStatus.swapped, tradePartner: 'Offline trade'),
+          ListingStatus.swapped,
+          tradePartner: 'Offline trade',
         );
         _showSnack('"${listing.item.title}" moved to Trade History');
       case ListingAction.relist:
-        _replaceListing(listing, listing.copyWith(status: ListingStatus.active));
+        _replaceListing(listing, ListingStatus.active);
         _showSnack('"${listing.item.title}" is active again');
       case ListingAction.delete:
         await _deleteListing(listing);
@@ -176,8 +209,14 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     if (confirmed != true || !mounted) return;
 
-    final index = _listings.indexOf(listing);
-    setState(() => _listings.remove(listing));
+    final provider = maybeRead<ListingsProvider>(context);
+    final int index;
+    if (provider != null) {
+      index = provider.removeMyListing(listing);
+    } else {
+      index = _fallbackListings.indexOf(listing);
+      setState(() => _fallbackListings.remove(listing));
+    }
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -187,7 +226,16 @@ class _ProfilePageState extends State<ProfilePage> {
             label: 'Undo',
             onPressed: () {
               if (!mounted) return;
-              setState(() => _listings.insert(index.clamp(0, _listings.length), listing));
+              if (provider != null) {
+                provider.restoreMyListing(listing, index < 0 ? 0 : index);
+              } else {
+                setState(
+                  () => _fallbackListings.insert(
+                    index.clamp(0, _fallbackListings.length),
+                    listing,
+                  ),
+                );
+              }
             },
           ),
         ),
@@ -204,7 +252,11 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _visibleListings;
+    final user = maybeWatch<AuthProvider>(context)?.currentUser ?? _fallbackUser;
+    final listings =
+        maybeWatch<ListingsProvider>(context)?.myListings ?? _fallbackListings;
+    final visible = _visibleListingsFor(listings);
+    final counts = _countsFor(listings);
 
     return Scaffold(
       key: _scaffoldKey,
@@ -219,7 +271,7 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             Flexible(
               child: Text(
-                '@${_user.username}',
+                '@${user.username}',
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 17,
@@ -228,7 +280,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
             ),
-            if (_user.isVerified) ...[
+            if (user.isVerified) ...[
               const SizedBox(width: 4),
               const Icon(Icons.verified, size: 17, color: SwapColors.ink),
             ],
@@ -244,7 +296,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ],
       ),
       endDrawer: ProfileDrawer(
-        user: _user,
+        user: user,
         onEditProfile: () => _fromDrawer(_openEditProfile),
         onSettings: () => _fromDrawer(() => _push(const SettingsPage())),
         onPrivacyPolicy: () => _fromDrawer(() => _push(LegalPage.privacy())),
@@ -260,22 +312,22 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ProfileHeader(user: _user, onAvatarTap: _openEditProfile),
+                  ProfileHeader(user: user, onAvatarTap: _openEditProfile),
                   const SizedBox(height: 16),
                   ProfileStatsRow(
-                    listedCount: _counts[ListingStatus.active] ?? 0,
-                    swapsCount: _user.swapsCompleted,
-                    rating: _user.rating,
-                    reviewsCount: _user.reviewsCount,
-                    escrowVerified: _user.isVerified,
-                    trustLevel: _user.trustLevel,
+                    listedCount: counts[ListingStatus.active] ?? 0,
+                    swapsCount: user.swapsCompleted,
+                    rating: user.rating,
+                    reviewsCount: user.reviewsCount,
+                    escrowVerified: user.isVerified,
+                    trustLevel: user.trustLevel,
                   ),
                   const SizedBox(height: 14),
                   _buildActionButtons(),
                   const SizedBox(height: 18),
                   ListingTabBar(
                     selected: _selectedTab,
-                    counts: _counts,
+                    counts: counts,
                     onChanged: (status) => setState(() => _selectedTab = status),
                   ),
                   const SizedBox(height: 18),
@@ -293,28 +345,35 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 220,
-                  mainAxisExtent: 290,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final listing = visible[index];
-                    return MyListingCard(
-                      key: ValueKey(listing.item.id),
-                      listing: listing,
-                      onTap: () => _push(ItemDetailsPage(item: listing.item)),
-                      onAction: (action) => _onListingAction(listing, action),
-                    );
-                  },
-                  childCount: visible.length,
-                ),
-              ),
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.crossAxisExtent <= 0) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  sliver: SliverGrid(
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 220,
+                      mainAxisExtent: 290,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final listing = visible[index];
+                        return MyListingCard(
+                          key: ValueKey(listing.item.id),
+                          listing: listing,
+                          onTap: () => _push(ItemDetailsPage(item: listing.item)),
+                          onAction: (action) => _onListingAction(listing, action),
+                        );
+                      },
+                      childCount: visible.length,
+                    ),
+                  ),
+                );
+              },
             ),
         ],
       ),
@@ -345,6 +404,23 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ),
         const SizedBox(width: 10),
+        SizedBox(
+          width: 48,
+          height: 48,
+          child: IconButton(
+            tooltip: 'Saved Drafts',
+            onPressed: () => _push(const SavedDraftsPage()),
+            style: IconButton.styleFrom(
+              backgroundColor: SwapColors.fill,
+              foregroundColor: SwapColors.ink,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.folder_outlined, size: 20),
+          ),
+        ),
+        const SizedBox(width: 8),
         SizedBox(
           width: 48,
           height: 48,

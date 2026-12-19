@@ -35,6 +35,7 @@ class UserProfile {
     String? fullName,
     String? username,
     String? email,
+    String? avatarUrl,
     String? location,
     String? bio,
   }) {
@@ -42,7 +43,7 @@ class UserProfile {
       fullName: fullName ?? this.fullName,
       username: username ?? this.username,
       email: email ?? this.email,
-      avatarUrl: avatarUrl,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       location: location ?? this.location,
       memberSince: memberSince,
       bio: bio ?? this.bio,

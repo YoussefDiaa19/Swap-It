@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 
-/// Clean rounded search bar with search icon and filter tuning action.
+/// Clean rounded search bar with search icon, active filter indicator dot,
+/// quick reset X badge, and filter sheet trigger.
 class SearchFilterBar extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final VoidCallback? onFilterTap;
+  final bool hasActiveFilters;
+  final VoidCallback? onResetFilters;
 
   const SearchFilterBar({
     super.key,
     this.onChanged,
     this.onFilterTap,
+    this.hasActiveFilters = false,
+    this.onResetFilters,
   });
 
   @override
@@ -47,14 +52,55 @@ class SearchFilterBar extends StatelessWidget {
                 ),
               ),
             ),
+            if (hasActiveFilters && onResetFilters != null)
+              GestureDetector(
+                onTap: onResetFilters,
+                child: Tooltip(
+                  message: 'Reset filters',
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 4),
+                    width: 22,
+                    height: 22,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF111827),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
             GestureDetector(
               onTap: onFilterTap,
-              child: const Padding(
-                padding: EdgeInsets.all(4.0),
-                child: Icon(
-                  Icons.tune_rounded,
-                  color: Color(0xFF6B7280),
-                  size: 20,
+              child: Padding(
+                padding: const EdgeInsets.all(4.0),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      Icons.tune_rounded,
+                      color: hasActiveFilters
+                          ? const Color(0xFF111827)
+                          : const Color(0xFF6B7280),
+                      size: 20,
+                    ),
+                    if (hasActiveFilters)
+                      Positioned(
+                        top: -2,
+                        right: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFDC2626),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

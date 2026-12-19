@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import '../../core/config/supabase_config.dart';
+import '../../core/state/auth_provider.dart';
 import '../../core/state/blocked_users_store.dart';
+import '../../core/state/provider_ext.dart';
+import '../../core/state/settings_provider.dart';
 import '../../core/theme/swap_colors.dart';
+import '../auth/forgot_password_page.dart';
 import 'blocked_accounts_page.dart';
 import 'widgets/settings_widgets.dart';
 
-/// Settings screen opened from the profile drawer.
-///
-/// Every toggle is local UI state for now; they map 1:1 to columns a
-/// `user_settings` table could hold once the backend is connected.
+/// Settings screen backed by [SettingsProvider] (`SharedPreferences`)
+/// and [BlockedUsersStore]. Only functional, wired preferences are shown.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -16,66 +19,15 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  // Notifications
+  // Fallback local state when rendered standalone without MultiProvider.
   bool _offerAlerts = true;
   bool _messageAlerts = true;
-  bool _wishlistMatches = true;
-  bool _emailDigest = false;
-
-  // Trading defaults
   bool _acceptCashOffset = true;
-  bool _wildcardProposals = false;
-  String _tradeRadius = '25 km';
-
-  // Privacy
-  bool _showLocation = true;
-  bool _showOnlineStatus = true;
-
-  static const List<String> _radiusOptions = [
-    '5 km',
-    '10 km',
-    '25 km',
-    '50 km',
-    'Anywhere',
-  ];
 
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _pickRadius() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (ctx) => SafeArea(
-        child: RadioGroup<String>(
-          groupValue: _tradeRadius,
-          onChanged: (value) => Navigator.pop(ctx, value),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'Trade radius',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-              ),
-              for (final option in _radiusOptions)
-                RadioListTile<String>(
-                  value: option,
-                  title: Text(option),
-                  activeColor: SwapColors.ink,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (choice != null) setState(() => _tradeRadius = choice);
   }
 
   Future<void> _confirmDeleteAccount() async {
@@ -101,12 +53,25 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (confirmed == true) {
-      _snack('Account deletion will be available once the backend is connected.');
+      _snack('Account deletion requires re-authentication via Supabase.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final settings = maybeWatch<SettingsProvider>(context);
+    final auth = maybeWatch<AuthProvider>(context);
+
+    final offerAlerts = settings?.offerAlerts ?? _offerAlerts;
+    final messageAlerts = settings?.messageAlerts ?? _messageAlerts;
+    final acceptCashOffset = settings?.acceptCashOffset ?? _acceptCashOffset;
+
+    final providerType = SupabaseConfig
+            .clientOrNull?.auth.currentUser?.appMetadata['provider']
+        as String?;
+    final linkedLabel = providerType == 'google' ? 'Google' : 'Email';
+    final isVerified = auth?.currentUser.isVerified ?? false;
+
     return Theme(
       data: Theme.of(context).copyWith(switchTheme: monochromeSwitchTheme),
       child: Scaffold(
@@ -119,19 +84,33 @@ class _SettingsPageState extends State<SettingsPage> {
               SettingsTile(
                 icon: Icons.lock_outline_rounded,
                 title: 'Change password',
-                onTap: () => _snack('Password reset email will be sent via Supabase.'),
+                onTap: () {
+                  final email = auth?.currentUser.email ?? '';
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ForgotPasswordPage(
+                        initialEmail: email,
+                        directChangeWhenSignedIn: !(auth?.isGuest ?? true),
+                      ),
+                    ),
+                  );
+                },
               ),
               SettingsTile(
                 icon: Icons.link_rounded,
-                title: 'Linked accounts',
-                trailingText: 'Google',
-                onTap: () => _snack('Managing linked accounts comes with Supabase auth.'),
+                title: 'Linked account',
+                trailingText: linkedLabel,
+                onTap: () => _snack('Signed in with $linkedLabel via Supabase.'),
               ),
               SettingsTile(
                 icon: Icons.verified_user_outlined,
-                title: 'Identity verification',
-                trailingText: 'Level 3',
-                onTap: () => _snack('You are fully verified.'),
+                title: 'Verification status',
+                trailingText: isVerified ? 'Verified' : 'Standard',
+                onTap: () => _snack(
+                  isVerified
+                      ? 'Your SwapIt account is verified.'
+                      : 'Complete verified swaps to build trust.',
+                ),
               ),
             ]),
 
@@ -140,27 +119,18 @@ class _SettingsPageState extends State<SettingsPage> {
               SettingsTile(
                 icon: Icons.local_offer_outlined,
                 title: 'New swap offers',
-                switchValue: _offerAlerts,
-                onSwitchChanged: (v) => setState(() => _offerAlerts = v),
+                switchValue: offerAlerts,
+                onSwitchChanged: (v) => settings != null
+                    ? settings.update(offerAlerts: v)
+                    : setState(() => _offerAlerts = v),
               ),
               SettingsTile(
                 icon: Icons.chat_bubble_outline_rounded,
                 title: 'Chat messages',
-                switchValue: _messageAlerts,
-                onSwitchChanged: (v) => setState(() => _messageAlerts = v),
-              ),
-              SettingsTile(
-                icon: Icons.auto_awesome_outlined,
-                title: 'Wishlist matches',
-                subtitle: 'When someone lists an item you are looking for',
-                switchValue: _wishlistMatches,
-                onSwitchChanged: (v) => setState(() => _wishlistMatches = v),
-              ),
-              SettingsTile(
-                icon: Icons.mail_outline_rounded,
-                title: 'Weekly email digest',
-                switchValue: _emailDigest,
-                onSwitchChanged: (v) => setState(() => _emailDigest = v),
+                switchValue: messageAlerts,
+                onSwitchChanged: (v) => settings != null
+                    ? settings.update(messageAlerts: v)
+                    : setState(() => _messageAlerts = v),
               ),
             ]),
 
@@ -169,39 +139,16 @@ class _SettingsPageState extends State<SettingsPage> {
               SettingsTile(
                 icon: Icons.payments_outlined,
                 title: 'Accept cash offset by default',
-                subtitle: 'Let traders balance value differences',
-                switchValue: _acceptCashOffset,
-                onSwitchChanged: (v) => setState(() => _acceptCashOffset = v),
-              ),
-              SettingsTile(
-                icon: Icons.shuffle_rounded,
-                title: 'Wildcard proposals',
-                subtitle: 'Allow offers outside your wishlist',
-                switchValue: _wildcardProposals,
-                onSwitchChanged: (v) => setState(() => _wildcardProposals = v),
-              ),
-              SettingsTile(
-                icon: Icons.near_me_outlined,
-                title: 'Trade radius',
-                trailingText: _tradeRadius,
-                onTap: _pickRadius,
+                subtitle: 'Default setting when creating a new listing',
+                switchValue: acceptCashOffset,
+                onSwitchChanged: (v) => settings != null
+                    ? settings.update(acceptCashOffset: v)
+                    : setState(() => _acceptCashOffset = v),
               ),
             ]),
 
             const SettingsSectionTitle('Privacy'),
             SettingsGroup(children: [
-              SettingsTile(
-                icon: Icons.location_on_outlined,
-                title: 'Show my location on listings',
-                switchValue: _showLocation,
-                onSwitchChanged: (v) => setState(() => _showLocation = v),
-              ),
-              SettingsTile(
-                icon: Icons.circle_outlined,
-                title: 'Show online status',
-                switchValue: _showOnlineStatus,
-                onSwitchChanged: (v) => setState(() => _showOnlineStatus = v),
-              ),
               ListenableBuilder(
                 listenable: BlockedUsersStore.instance,
                 builder: (context, _) => SettingsTile(
@@ -219,17 +166,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
             const SettingsSectionTitle('App'),
             const SettingsGroup(children: [
-              SettingsTile(
-                icon: Icons.language_rounded,
-                title: 'Language',
-                trailingText: 'English',
-              ),
-              SettingsTile(
-                icon: Icons.dark_mode_outlined,
-                title: 'Dark mode',
-                subtitle: 'Coming soon',
-                switchValue: false,
-              ),
               SettingsTile(
                 icon: Icons.info_outline_rounded,
                 title: 'App version',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../data/mock_chat_data.dart';
 import '../models/chat_models.dart';
@@ -20,7 +21,9 @@ class _MessagesInboxScreenState extends State<MessagesInboxScreen> {
   @override
   void initState() {
     super.initState();
-    _conversations = List<ChatConversation>.from(initialConversations);
+    _conversations = SupabaseConfig.isInitialized
+        ? []
+        : List<ChatConversation>.from(initialConversations);
   }
 
   @override

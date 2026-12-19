@@ -1,16 +1,34 @@
 import 'package:flutter/material.dart';
+import '../../core/local/drafts_database.dart';
+import '../../core/state/auth_provider.dart';
+import '../../core/state/drafts_provider.dart';
+import '../../core/state/listings_provider.dart';
+import '../../core/state/provider_ext.dart';
+import '../../core/state/settings_provider.dart';
+import '../../core/theme/swap_colors.dart';
+import '../../core/widgets/photo_picker_sheet.dart';
 import '../home/models/swap_item.dart';
+import '../profile/saved_drafts_page.dart';
 import 'widgets/choice_chips_field.dart';
+import 'widgets/item_specs_section.dart';
 import 'widgets/photo_upload_section.dart';
 import 'widgets/wishlist_priorities_section.dart';
 
 /// "List an Item" form.
 ///
-/// Sections: photos (placeholder), title, category, condition, description,
-/// wishlist priorities and cash-offset toggle. On a valid submit the page
-/// pops with the newly built [SwapItem] as its result.
+/// Supports:
+/// - Picking real photos via Camera or Gallery ([showPhotoSourceSheet])
+/// - Saving / updating local SQLite drafts ([DraftsProvider])
+/// - Publishing new listings to [ListingsProvider] (and Supabase when signed in)
 class CreateListingPage extends StatefulWidget {
-  const CreateListingPage({super.key});
+  final ListingDraft? existingDraft;
+  final SwapItem? existingItem;
+
+  const CreateListingPage({
+    super.key,
+    this.existingDraft,
+    this.existingItem,
+  });
 
   @override
   State<CreateListingPage> createState() => _CreateListingPageState();
@@ -34,41 +52,184 @@ class _CreateListingPageState extends State<CreateListingPage> {
   static const int _maxPhotos = 5;
 
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final List<TextEditingController> _priorityControllers =
-      List.generate(3, (_) => TextEditingController());
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
+  late final TextEditingController _customBrandController;
+  late final TextEditingController _customValueController;
+  late final TextEditingController _customYearController;
+  late final TextEditingController _featureBadgeController;
+  late final List<TextEditingController> _priorityControllers;
 
-  int _photoCount = 0;
+  late List<String> _photoPaths;
   String? _category;
   String? _condition;
+  String? _selectedBrand;
+  String? _selectedValue;
+  String? _selectedYearOrModel;
   bool _cashOffsetAllowed = true;
   bool _showSelectionErrors = false;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.existingDraft;
+    final item = widget.existingItem;
+    _titleController = TextEditingController(
+      text: draft?.title ?? item?.title ?? '',
+    );
+    _descriptionController = TextEditingController(
+      text: draft?.description ?? item?.description ?? '',
+    );
+    _featureBadgeController = TextEditingController(
+      text: item?.featureBadge ?? '',
+    );
+    _customBrandController = TextEditingController();
+    _customValueController = TextEditingController();
+    _customYearController = TextEditingController();
+    final initialPriorities = draft?.priorities ??
+        item?.priorities.map((p) => p.title).toList() ??
+        const <String>[];
+    _priorityControllers = List.generate(
+      3,
+      (i) => TextEditingController(
+        text: i < initialPriorities.length ? initialPriorities[i] : '',
+      ),
+    );
+    final itemPhotos = item == null
+        ? const <String>[]
+        : (item.additionalImages.isNotEmpty
+            ? item.additionalImages
+            : (item.imageUrl.isNotEmpty ? [item.imageUrl] : const <String>[]));
+    _photoPaths = List<String>.from(draft?.photoPaths ?? itemPhotos);
+    final initialCat = draft?.category ?? item?.category;
+    final initialCond = draft?.condition ?? item?.condition;
+    _category = (initialCat != null && _categories.contains(initialCat))
+        ? initialCat
+        : null;
+    _condition = (initialCond != null && _conditions.contains(initialCond))
+        ? initialCond
+        : null;
+
+    if (item != null) {
+      final brands = ItemSpecsSection.brandsFor(_category);
+      if (item.brand.isNotEmpty && item.brand != '-') {
+        if (brands.contains(item.brand)) {
+          _selectedBrand = item.brand;
+        } else {
+          _selectedBrand = 'Other';
+          _customBrandController.text = item.brand;
+        }
+      }
+      if (item.estimatedValue.isNotEmpty && item.estimatedValue != '-') {
+        if (ItemSpecsSection.valueRanges.contains(item.estimatedValue)) {
+          _selectedValue = item.estimatedValue;
+        } else {
+          _selectedValue = 'Custom';
+          _customValueController.text = item.estimatedValue;
+        }
+      }
+      final years = ItemSpecsSection.yearOptionsFor(_category);
+      if (item.yearOrModel.isNotEmpty && item.yearOrModel != '-') {
+        if (years.contains(item.yearOrModel)) {
+          _selectedYearOrModel = item.yearOrModel;
+        } else {
+          _selectedYearOrModel = 'Custom';
+          _customYearController.text = item.yearOrModel;
+        }
+      }
+    }
+
+    final defaultCash =
+        maybeRead<SettingsProvider>(context)?.acceptCashOffset ?? true;
+    _cashOffsetAllowed =
+        draft?.cashOffsetAllowed ?? item?.cashOffsetAllowed ?? defaultCash;
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _customBrandController.dispose();
+    _customValueController.dispose();
+    _customYearController.dispose();
+    _featureBadgeController.dispose();
     for (final c in _priorityControllers) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _addPhoto() {
-    if (_photoCount >= _maxPhotos) return;
-    setState(() => _photoCount++);
+  Future<void> _addPhoto() async {
+    if (_photoPaths.length >= _maxPhotos) return;
+    final path = await showPhotoSourceSheet(context);
+    if (path != null && mounted) {
+      setState(() => _photoPaths.add(path));
+    }
   }
 
   void _removePhoto(int index) {
-    setState(() => _photoCount--);
+    setState(() => _photoPaths.removeAt(index));
   }
 
-  void _submit() {
+  Future<void> _saveDraft() async {
+    final draftsProvider = maybeRead<DraftsProvider>(context);
+    if (draftsProvider == null) return;
+
+    final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
+    final priorities = _priorityControllers
+        .map((c) => c.text.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+
+    if (title.isEmpty && description.isEmpty && _photoPaths.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Add a title, description, or photo before saving.'),
+        ),
+      );
+      return;
+    }
+
+    final draft = ListingDraft(
+      id: widget.existingDraft?.id,
+      title: title,
+      category: _category ?? '',
+      condition: _condition ?? '',
+      description: description,
+      photoPaths: _photoPaths,
+      priorities: priorities,
+      cashOffsetAllowed: _cashOffsetAllowed,
+      updatedAt: DateTime.now(),
+    );
+
+    if (widget.existingDraft?.id != null) {
+      await draftsProvider.updateDraft(draft);
+    } else {
+      await draftsProvider.createDraft(draft);
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          widget.existingDraft?.id != null
+              ? 'Draft updated in local SQLite storage'
+              : 'Saved to SQLite drafts',
+        ),
+      ),
+    );
+    Navigator.pop(context);
+  }
+
+  Future<void> _submit() async {
     final formValid = _formKey.currentState?.validate() ?? false;
     final selectionsValid = _category != null && _condition != null;
     setState(() => _showSelectionErrors = true);
     if (!formValid || !selectionsValid) return;
+
+    setState(() => _isSubmitting = true);
 
     final priorities = <SwapPriority>[];
     for (int i = 0; i < _priorityControllers.length; i++) {
@@ -80,31 +241,112 @@ class _CreateListingPageState extends State<CreateListingPage> {
       }
     }
 
-    final title = _titleController.text.trim();
-    final item = SwapItem(
-      id: 'item_${DateTime.now().millisecondsSinceEpoch}',
-      title: title,
-      shortTitle: title.length > 12 ? '${title.substring(0, 12)}...' : title,
-      condition: _condition!,
-      conditionDetail: '${_condition!} CONDITION',
-      location: 'Your location',
-      timeAgo: 'Just now',
-      imageUrl: '',
-      category: _category!,
-      brand: '-',
-      estimatedValue: '-',
-      yearOrModel: '-',
-      description: _descriptionController.text.trim(),
-      ownerUsername: '@you',
-      ownerName: 'You',
-      memberSince: 'Member 2026',
-      wishlistSummary: priorities.map((p) => p.title).join(' or '),
-      priorities: priorities,
-      cashOffsetAllowed: _cashOffsetAllowed,
-    );
+    final auth = maybeRead<AuthProvider>(context);
+    final user = auth?.currentUser;
+    final handle = user != null ? '@${user.username}' : '@alex_trades';
 
+    final resolvedBrand = _selectedBrand == 'Other'
+        ? _customBrandController.text.trim()
+        : (_selectedBrand ?? '');
+    final resolvedValue = _selectedValue == 'Custom'
+        ? _customValueController.text.trim()
+        : (_selectedValue ?? '');
+    final resolvedYear = _selectedYearOrModel == 'Custom'
+        ? _customYearController.text.trim()
+        : (_selectedYearOrModel ?? '');
+    final featureBadgeText = _featureBadgeController.text.trim();
+
+    final title = _titleController.text.trim();
+    final existing = widget.existingItem;
+    final item = existing != null
+        ? existing.copyWith(
+            title: title,
+            shortTitle:
+                title.length > 15 ? '${title.substring(0, 15)}...' : title,
+            condition: _condition!,
+            conditionDetail: '${_condition!} CONDITION',
+            imageUrl: _photoPaths.isNotEmpty ? _photoPaths.first : '',
+            additionalImages: List<String>.from(_photoPaths),
+            category: _category!,
+            brand: resolvedBrand.isNotEmpty ? resolvedBrand : '-',
+            estimatedValue: resolvedValue.isNotEmpty ? resolvedValue : '-',
+            yearOrModel: resolvedYear.isNotEmpty ? resolvedYear : '-',
+            featureBadge: featureBadgeText.isNotEmpty ? featureBadgeText : null,
+            description: _descriptionController.text.trim(),
+            wishlistSummary: priorities.isEmpty
+                ? 'Open to swap offers'
+                : priorities.map((p) => p.title).join(' or '),
+            priorities: priorities,
+            cashOffsetAllowed: _cashOffsetAllowed,
+          )
+        : SwapItem(
+            id: 'item_${DateTime.now().millisecondsSinceEpoch}',
+            ownerId: auth?.currentUserId,
+            title: title,
+            shortTitle:
+                title.length > 15 ? '${title.substring(0, 15)}...' : title,
+            condition: _condition!,
+            conditionDetail: '${_condition!} CONDITION',
+            location:
+                user?.location.isNotEmpty == true ? user!.location : 'Cairo, EG',
+            timeAgo: 'Just now',
+            imageUrl: _photoPaths.isNotEmpty ? _photoPaths.first : '',
+            additionalImages: List<String>.from(_photoPaths),
+            category: _category!,
+            brand: resolvedBrand.isNotEmpty ? resolvedBrand : '-',
+            estimatedValue: resolvedValue.isNotEmpty ? resolvedValue : '-',
+            yearOrModel: resolvedYear.isNotEmpty ? resolvedYear : '-',
+            featureBadge: featureBadgeText.isNotEmpty ? featureBadgeText : null,
+            description: _descriptionController.text.trim(),
+            ownerUsername: handle,
+            ownerName: user?.fullName ?? 'Alex Morgan',
+            ownerAvatarUrl: user?.avatarUrl,
+            memberSince: user?.memberSince ?? 'Member 2026',
+            wishlistSummary: priorities.isEmpty
+                ? 'Open to swap offers'
+                : priorities.map((p) => p.title).join(' or '),
+            priorities: priorities,
+            cashOffsetAllowed: _cashOffsetAllowed,
+          );
+
+    final listingsProvider = maybeRead<ListingsProvider>(context);
+    final draftsProvider = maybeRead<DraftsProvider>(context);
+    bool success = true;
+    if (listingsProvider != null) {
+      success = existing != null
+          ? await listingsProvider.updateListingDetails(item)
+          : await listingsProvider.publishListing(item);
+    }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFFDC2626),
+          content: Text(
+            listingsProvider?.errorMessage ??
+                'Could not save listing to database. Please try again.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (widget.existingDraft?.id != null) {
+      await draftsProvider?.deleteDraft(widget.existingDraft!.id!);
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"$title" listed successfully!')),
+      SnackBar(
+        content: Text(
+          existing != null
+              ? '"$title" updated successfully!'
+              : '"$title" submitted for admin approval!',
+        ),
+      ),
     );
     Navigator.pop(context, item);
   }
@@ -126,9 +368,12 @@ class _CreateListingPageState extends State<CreateListingPage> {
           ),
           if (hint != null) ...[
             const SizedBox(width: 8),
-            Text(
-              hint,
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF)),
+            Flexible(
+              child: Text(
+                hint,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF)),
+              ),
             ),
           ],
         ],
@@ -148,23 +393,41 @@ class _CreateListingPageState extends State<CreateListingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final draftsCount = maybeWatch<DraftsProvider>(context)?.count ?? 0;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('List an Item'),
+        title: Text(
+          widget.existingItem != null
+              ? 'Edit Listing'
+              : (widget.existingDraft != null ? 'Edit Draft' : 'List an Item'),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.pop(context),
         ),
+        actions: [
+          if (widget.existingDraft == null && widget.existingItem == null)
+            TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SavedDraftsPage()),
+              ),
+              style: TextButton.styleFrom(foregroundColor: SwapColors.ink),
+              icon: const Icon(Icons.folder_outlined, size: 18),
+              label: Text('Drafts ($draftsCount)'),
+            ),
+        ],
       ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           children: [
-            _label('Photos', hint: 'Up to $_maxPhotos'),
+            _label('Photos', hint: 'Camera or Gallery · up to $_maxPhotos'),
             PhotoUploadSection(
-              photoCount: _photoCount,
+              photoPaths: _photoPaths,
               maxPhotos: _maxPhotos,
               onAdd: _addPhoto,
               onRemove: _removePhoto,
@@ -187,7 +450,13 @@ class _CreateListingPageState extends State<CreateListingPage> {
             ChoiceChipsField(
               options: _categories,
               selected: _category,
-              onSelected: (v) => setState(() => _category = v),
+              onSelected: (v) => setState(() {
+                if (_category != v) {
+                  _category = v;
+                  _selectedBrand = null;
+                  _selectedYearOrModel = null;
+                }
+              }),
             ),
             if (_showSelectionErrors && _category == null)
               _selectionError('Please choose a category'),
@@ -200,6 +469,21 @@ class _CreateListingPageState extends State<CreateListingPage> {
             ),
             if (_showSelectionErrors && _condition == null)
               _selectionError('Please choose a condition'),
+            const SizedBox(height: 22),
+            _label('Item Specifications', hint: 'Brand, value & edition'),
+            ItemSpecsSection(
+              category: _category,
+              selectedBrand: _selectedBrand,
+              selectedValue: _selectedValue,
+              selectedYearOrModel: _selectedYearOrModel,
+              customBrandController: _customBrandController,
+              customValueController: _customValueController,
+              customYearController: _customYearController,
+              featureBadgeController: _featureBadgeController,
+              onBrandChanged: (v) => setState(() => _selectedBrand = v),
+              onValueChanged: (v) => setState(() => _selectedValue = v),
+              onYearChanged: (v) => setState(() => _selectedYearOrModel = v),
+            ),
             const SizedBox(height: 22),
             _label('Description'),
             TextFormField(
@@ -227,18 +511,70 @@ class _CreateListingPageState extends State<CreateListingPage> {
                 style: TextStyle(fontSize: 12),
               ),
             ),
-            const SizedBox(height: 20),
-            SizedBox(
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF111827),
-                ),
-                onPressed: _submit,
-                child: const Text('Publish Listing'),
-              ),
-            ),
+            const SizedBox(height: 16),
           ],
+        ),
+      ),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 50,
+                  child: OutlinedButton(
+                    onPressed: _isSubmitting ? null : _saveDraft,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: SwapColors.ink,
+                      side: const BorderSide(color: SwapColors.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: Text(
+                      widget.existingDraft != null
+                          ? 'Update Draft'
+                          : 'Save Draft',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 50,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF111827),
+                    ),
+                    onPressed: _isSubmitting ? null : _submit,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            widget.existingItem != null
+                                ? 'Save Changes'
+                                : 'Publish Listing',
+                          ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

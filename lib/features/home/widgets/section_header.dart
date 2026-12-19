@@ -7,13 +7,15 @@ class SectionHeader extends StatelessWidget {
   final String subtitle;
   final int filterCount;
   final VoidCallback? onFiltersTap;
+  final VoidCallback? onResetFilters;
 
   const SectionHeader({
     super.key,
     this.title = 'Recent Drops',
-    this.subtitle = 'Verified',
-    this.filterCount = 2,
+    this.subtitle = 'Explore',
+    this.filterCount = 0,
     this.onFiltersTap,
+    this.onResetFilters,
   });
 
   @override
@@ -49,36 +51,69 @@ class SectionHeader extends StatelessWidget {
             ],
           ),
 
-          // Filters (2) pill button
-          GestureDetector(
-            onTap: onFiltersTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF3F4F6),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.filter_list_rounded,
-                    size: 14,
-                    color: Color(0xFF374151),
+          // Filters pill button (with active styling + quick X reset when filtered)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                onTap: onFiltersTap,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: filterCount > 0
+                        ? const Color(0xFF111827)
+                        : const Color(0xFFF3F4F6),
+                    borderRadius: BorderRadius.circular(16),
+                    border:
+                        Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Filters ($filterCount)',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF374151),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.filter_list_rounded,
+                        size: 14,
+                        color: filterCount > 0
+                            ? Colors.white
+                            : const Color(0xFF374151),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Filters ($filterCount)',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: filterCount > 0
+                              ? Colors.white
+                              : const Color(0xFF374151),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (filterCount > 0 && onResetFilters != null) ...[
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: onResetFilters,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 14,
+                      color: Color(0xFF111827),
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

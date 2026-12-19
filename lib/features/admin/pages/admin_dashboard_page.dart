@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/theme/swap_colors.dart';
 import 'listings_management_page.dart';
 import 'reports_page.dart';
@@ -172,6 +173,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   DateTime _lastUpdated = DateTime.now();
   bool _refreshing = false;
   Timer? _ticker;
+  Map<_StatsPeriod, _PeriodStats>? _liveStats;
 
   @override
   void initState() {
@@ -180,6 +182,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     _ticker = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
+    if (SupabaseConfig.isInitialized) {
+      _loadFromSupabase();
+    }
   }
 
   @override
@@ -188,13 +193,128 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     super.dispose();
   }
 
-  _PeriodStats get _stats => _mockStats[_period]!;
+  _PeriodStats get _stats {
+    if (_liveStats != null) return _liveStats![_period]!;
+    if (SupabaseConfig.isInitialized) {
+      return const _PeriodStats(
+        totalUsers: 0,
+        usersGrowth: null,
+        listingsGrowth: null,
+        totalSwaps: 0,
+        completedSwaps: 0,
+        swapsGrowth: null,
+        pendingVerifications: 0,
+        openReports: 0,
+        categories: [],
+      );
+    }
+    return _mockStats[_period]!;
+  }
+
+  Future<void> _loadFromSupabase() async {
+    final client = SupabaseConfig.clientOrNull;
+    if (client == null) return;
+    try {
+      final profiles = await client
+          .from('profiles')
+          .select('id, created_at, is_verified, account_status') as List<dynamic>;
+      final listings = await client
+          .from('listings')
+          .select('id, category, moderation_status, created_at') as List<dynamic>;
+      final chats = await client
+          .from('chats')
+          .select('id, active_offer, created_at') as List<dynamic>;
+      final reports = await client
+          .from('reports')
+          .select('id')
+          .eq('status', 'pending') as List<dynamic>;
+
+      final now = DateTime.now();
+      final pendingVerifications = profiles
+          .where((p) => (p as Map<String, dynamic>)['account_status'] == 'pending')
+          .length;
+      final openReports = reports.length;
+
+      _PeriodStats computeForDays(int? days) {
+        final cutoff = days == null ? null : now.subtract(Duration(days: days));
+        bool inPeriod(dynamic dtRaw) {
+          if (cutoff == null) return true;
+          final dt = DateTime.tryParse(dtRaw?.toString() ?? '');
+          return dt == null || dt.isAfter(cutoff);
+        }
+
+        final periodUsers = profiles
+            .where((p) => inPeriod((p as Map<String, dynamic>)['created_at']))
+            .length;
+        final periodChats = chats
+            .where((c) => inPeriod((c as Map<String, dynamic>)['created_at']))
+            .toList();
+        final completedSwaps = periodChats.where((c) {
+          final offer =
+              (c as Map<String, dynamic>)['active_offer'] as Map<String, dynamic>?;
+          return offer?['status'] == 'accepted';
+        }).length;
+
+        final catCounts = <String, ({int active, int pending})>{};
+        for (final raw in listings) {
+          final l = raw as Map<String, dynamic>;
+          final mod = l['moderation_status'] as String? ?? 'approved';
+          final isPending = mod == 'pending';
+          if (!isPending && !inPeriod(l['created_at'])) continue;
+          final cat = (l['category'] as String? ?? 'Other').trim();
+          final prev = catCounts[cat] ?? (active: 0, pending: 0);
+          catCounts[cat] = (
+            active: prev.active + (mod == 'approved' ? 1 : 0),
+            pending: prev.pending + (isPending ? 1 : 0),
+          );
+        }
+
+        final catStats = catCounts.entries
+            .map(
+              (e) => _CategoryStat(
+                e.key,
+                active: e.value.active,
+                pending: e.value.pending,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.total.compareTo(a.total));
+
+        return _PeriodStats(
+          totalUsers: periodUsers,
+          usersGrowth: null,
+          listingsGrowth: null,
+          totalSwaps: periodChats.length,
+          completedSwaps: completedSwaps,
+          swapsGrowth: null,
+          pendingVerifications: pendingVerifications,
+          openReports: openReports,
+          categories: catStats,
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _liveStats = {
+          _StatsPeriod.last30Days: computeForDays(30),
+          _StatsPeriod.last7Days: computeForDays(7),
+          _StatsPeriod.allTime: computeForDays(null),
+        };
+        _lastUpdated = DateTime.now();
+      });
+    } catch (e) {
+      debugPrint('Admin dashboard Supabase load skipped: $e');
+    }
+  }
 
   Future<void> _refresh() async {
     if (_refreshing) return;
     setState(() => _refreshing = true);
-    // Simulated network round-trip until the backend is connected.
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (SupabaseConfig.isInitialized) {
+      await _loadFromSupabase();
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
     if (!mounted) return;
     setState(() {
       _refreshing = false;
