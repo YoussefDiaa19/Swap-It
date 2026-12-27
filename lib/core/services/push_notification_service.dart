@@ -45,6 +45,32 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp();
     }
+    if (message.notification == null && message.data.isNotEmpty) {
+      final title = message.data['title']?.toString() ?? 'SwapIt';
+      final body = message.data['body']?.toString() ?? '';
+      if (body.isNotEmpty) {
+        final plugin = FlutterLocalNotificationsPlugin();
+        const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+        await plugin.initialize(const InitializationSettings(android: androidInit));
+        final chatId = message.data['chat_id']?.toString();
+        final payload = (chatId != null && chatId.isNotEmpty) ? 'chat:$chatId' : null;
+        await plugin.show(
+          DateTime.now().millisecondsSinceEpoch % 100000,
+          title,
+          body,
+          const NotificationDetails(
+            android: AndroidNotificationDetails(
+              PushNotificationService._channelId,
+              PushNotificationService._channelName,
+              channelDescription: PushNotificationService._channelDesc,
+              importance: Importance.high,
+              priority: Priority.high,
+            ),
+          ),
+          payload: payload,
+        );
+      }
+    }
   } catch (e) {
     debugPrint('Background Firebase init skipped: $e');
   }
@@ -67,13 +93,17 @@ class PushNotificationService extends ChangeNotifier {
   bool _firebaseReady = false;
   String? _fcmToken;
   String? _activeChatPeerName;
+  String? _pendingChatId;
+  String? _pendingSenderName;
   AuthProvider? _authProvider;
   SettingsProvider? _settingsProvider;
   RealtimeChannel? _realtimeChannel;
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<RemoteMessage>? _onMessageSub;
+  StreamSubscription<RemoteMessage>? _onMessageOpenedSub;
 
   final List<AppNotificationItem> _notifications = [];
+  final Set<String> _surfacedListingNotifIds = {};
 
   List<AppNotificationItem> get notifications =>
       List.unmodifiable(_notifications);
@@ -82,10 +112,99 @@ class PushNotificationService extends ChangeNotifier {
 
   String? get fcmToken => _fcmToken;
   bool get isFirebaseReady => _firebaseReady;
+  String? get pendingChatId => _pendingChatId;
+  String? get pendingSenderName => _pendingSenderName;
 
   /// Suppresses duplicate tray popups for messages inside the open chat room.
   void setActiveChatPeer(String? peerName) {
     _activeChatPeerName = peerName;
+  }
+
+  Future<bool> isSystemNotificationAllowed() async {
+    if (kIsWeb) return true;
+    try {
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      final androidEnabled = await androidPlugin?.areNotificationsEnabled();
+      if (androidEnabled != null) return androidEnabled;
+      final settings =
+          await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Requests OS notification permission and persists the FCM token for the signed-in account.
+  Future<bool> enableNotificationsFromSettings() async {
+    if (kIsWeb) {
+      await _settingsProvider?.update(pushNotificationsEnabled: true);
+      return true;
+    }
+    var granted = true;
+    try {
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      final androidGranted = await androidPlugin?.requestNotificationsPermission();
+      final messaging = FirebaseMessaging.instance;
+      final fcmSettings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      final osEnabled = await androidPlugin?.areNotificationsEnabled();
+      granted = (osEnabled ?? androidGranted ?? true) &&
+          (fcmSettings.authorizationStatus == AuthorizationStatus.authorized ||
+              fcmSettings.authorizationStatus ==
+                  AuthorizationStatus.provisional);
+
+      if (granted) {
+        // ignore: deprecated_member_use
+        final token = await messaging.getToken();
+        if (token != null && token.isNotEmpty) {
+          _fcmToken = token;
+          await _authProvider?.saveFcmToken(token);
+        } else if (_fcmToken != null && _fcmToken!.isNotEmpty) {
+          await _authProvider?.saveFcmToken(_fcmToken!);
+        }
+      }
+    } catch (e) {
+      debugPrint('Enable notifications skipped: $e');
+    }
+
+    await _settingsProvider?.update(pushNotificationsEnabled: granted);
+    notifyListeners();
+    return granted;
+  }
+
+  /// Disables app push alerts and removes this device's FCM token from `profiles`.
+  Future<void> disableNotificationsFromSettings() async {
+    await _settingsProvider?.update(pushNotificationsEnabled: false);
+    await _authProvider?.clearFcmToken();
+    notifyListeners();
+  }
+
+  void clearPendingChatTarget() {
+    _pendingChatId = null;
+    _pendingSenderName = null;
+  }
+
+  void _handleNotificationPayload(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    if (payload.startsWith('chat:')) {
+      _pendingChatId = payload.substring(5);
+      _pendingSenderName = null;
+      notifyListeners();
+    } else if (payload.startsWith('sender:')) {
+      _pendingSenderName = payload.substring(7);
+      _pendingChatId = null;
+      notifyListeners();
+    }
   }
 
   /// Initializes local notifications, Firebase Messaging (when configured),
@@ -126,7 +245,19 @@ class PushNotificationService extends ChangeNotifier {
         '@mipmap/ic_launcher',
       );
       const initSettings = InitializationSettings(android: androidSettings);
-      await _localNotifications.initialize(initSettings);
+      await _localNotifications.initialize(
+        initSettings,
+        onDidReceiveNotificationResponse: (details) =>
+            _handleNotificationPayload(details.payload),
+      );
+
+      final launchDetails =
+          await _localNotifications.getNotificationAppLaunchDetails();
+      if (launchDetails?.didNotificationLaunchApp == true) {
+        _handleNotificationPayload(
+          launchDetails?.notificationResponse?.payload,
+        );
+      }
 
       final androidPlugin = _localNotifications
           .resolvePlatformSpecificImplementation<
@@ -164,18 +295,14 @@ class PushNotificationService extends ChangeNotifier {
 
       // ignore: deprecated_member_use
       _fcmToken = await messaging.getToken();
-      if (_fcmToken != null &&
-          _authProvider != null &&
-          !_authProvider!.isGuest) {
+      if (_fcmToken != null && _authProvider != null) {
         await _authProvider!.saveFcmToken(_fcmToken!);
       }
 
       // ignore: deprecated_member_use
       _tokenRefreshSub = messaging.onTokenRefresh.listen((newToken) {
         _fcmToken = newToken;
-        if (_authProvider != null && !_authProvider!.isGuest) {
-          _authProvider!.saveFcmToken(newToken);
-        }
+        _authProvider?.saveFcmToken(newToken);
         notifyListeners();
       });
 
@@ -188,12 +315,51 @@ class PushNotificationService extends ChangeNotifier {
             message.notification?.body ??
             (message.data['body'] as String?) ??
             'You have a new notification.';
+        final type = (message.data['type'] as String?) ??
+            (title.startsWith('Listing ') ? 'listing' : 'broadcast');
+        if (_shouldSuppressMessageAlert(title: title, body: body, type: type)) {
+          return;
+        }
         showLocalNotification(
           title: title,
           body: body,
-          type: (message.data['type'] as String?) ?? 'broadcast',
+          type: type,
+          chatId: message.data['chat_id']?.toString(),
         );
       });
+
+      _onMessageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+        final cid = msg.data['chat_id']?.toString();
+        if (cid != null && cid.isNotEmpty) {
+          _handleNotificationPayload('chat:$cid');
+        } else {
+          final title =
+              msg.notification?.title ?? msg.data['title']?.toString() ?? '';
+          if (title.startsWith('New message from ')) {
+            _handleNotificationPayload(
+              'sender:${title.substring('New message from '.length)}',
+            );
+          }
+        }
+      });
+
+      final initialMsg = await messaging.getInitialMessage();
+      if (initialMsg != null) {
+        final cid = initialMsg.data['chat_id']?.toString();
+        if (cid != null && cid.isNotEmpty) {
+          _handleNotificationPayload('chat:$cid');
+        } else {
+          final title =
+              initialMsg.notification?.title ??
+              initialMsg.data['title']?.toString() ??
+              '';
+          if (title.startsWith('New message from ')) {
+            _handleNotificationPayload(
+              'sender:${title.substring('New message from '.length)}',
+            );
+          }
+        }
+      }
     } catch (e) {
       debugPrint('Firebase Messaging init skipped (non-device env): $e');
     }
@@ -227,20 +393,11 @@ class PushNotificationService extends ChangeNotifier {
           final type = bcId != null
               ? 'broadcast'
               : (title.startsWith('Listing ') ? 'listing' : 'message');
-          if (type == 'message') {
-            if (_activeChatPeerName != null &&
-                title == 'New message from $_activeChatPeerName') {
-              return;
-            }
-            final now = DateTime.now();
-            final recentlyShown = _notifications.any(
-              (n) =>
-                  n.type == 'message' &&
-                  n.title == title &&
-                  n.body == body &&
-                  now.difference(n.createdAt).inSeconds.abs() <= 12,
-            );
-            if (recentlyShown) return;
+          if (type == 'listing' && dedupId != null) {
+            _surfacedListingNotifIds.add(dedupId);
+          }
+          if (_shouldSuppressMessageAlert(title: title, body: body, type: type)) {
+            return;
           }
           showLocalNotification(
             id: dedupId,
@@ -254,6 +411,26 @@ class PushNotificationService extends ChangeNotifier {
 
     channel.subscribe();
     _realtimeChannel = channel;
+  }
+
+  bool _shouldSuppressMessageAlert({
+    required String title,
+    required String body,
+    required String type,
+  }) {
+    if (type != 'message') return false;
+    if (_activeChatPeerName != null &&
+        title == 'New message from $_activeChatPeerName') {
+      return true;
+    }
+    final now = DateTime.now();
+    return _notifications.any(
+      (n) =>
+          n.type == 'message' &&
+          n.title == title &&
+          n.body == body &&
+          now.difference(n.createdAt).inSeconds.abs() <= 12,
+    );
   }
 
   /// Loads persisted user notifications and recent admin broadcasts from Supabase.
@@ -279,20 +456,42 @@ class PushNotificationService extends ChangeNotifier {
           final row = raw as Map<String, dynamic>;
           final id = row['id'].toString();
           final bcId = row['broadcast_id']?.toString();
+          final title = row['title'] as String? ?? 'Notification';
+          final body = row['body'] as String? ?? '';
+          final isRead = row['is_read'] as bool? ?? false;
+          final type = bcId != null
+              ? 'broadcast'
+              : (title.startsWith('Listing ') ? 'listing' : 'message');
           seenIds.add(id);
           if (bcId != null && bcId.isNotEmpty) seenBroadcastIds.add(bcId);
           loaded.add(
             AppNotificationItem(
               id: id,
-              title: row['title'] as String? ?? 'Notification',
-              body: row['body'] as String? ?? '',
-              type: bcId != null ? 'broadcast' : 'message',
+              title: title,
+              body: body,
+              type: type,
               createdAt:
                   DateTime.tryParse(row['created_at'] as String? ?? '') ??
                   DateTime.now(),
-              isRead: row['is_read'] as bool? ?? false,
+              isRead: isRead,
             ),
           );
+          if (type == 'listing' &&
+              !isRead &&
+              !_surfacedListingNotifIds.contains(id)) {
+            _surfacedListingNotifIds.add(id);
+            showLocalNotification(
+              id: id,
+              title: title,
+              body: body,
+              type: 'listing',
+            );
+            client
+                .from('user_notifications')
+                .update({'is_read': true})
+                .eq('id', id)
+                .catchError((_) {});
+          }
         }
       }
 
@@ -363,6 +562,7 @@ class PushNotificationService extends ChangeNotifier {
     required String recipientId,
     required String senderName,
     required String messageText,
+    String? chatId,
   }) async {
     final client = SupabaseConfig.clientOrNull;
     final senderId = client?.auth.currentUser?.id;
@@ -390,6 +590,7 @@ class PushNotificationService extends ChangeNotifier {
     required String title,
     required String body,
     String type = 'system',
+    String? chatId,
   }) async {
     final itemId = id ?? 'local_${DateTime.now().microsecondsSinceEpoch}';
     if (!_notifications.any((n) => n.id == itemId)) {
@@ -409,12 +610,7 @@ class PushNotificationService extends ChangeNotifier {
 
     if (kIsWeb) return;
     final settings = _settingsProvider;
-    if (settings != null && type == 'message') {
-      final isOffer = body.toLowerCase().contains('swap') ||
-          body.toLowerCase().contains('offer');
-      if (isOffer && !settings.offerAlerts) return;
-      if (!isOffer && !settings.messageAlerts) return;
-    }
+    if (settings != null && !settings.pushNotificationsEnabled) return;
     try {
       const androidDetails = AndroidNotificationDetails(
         _channelId,
@@ -424,11 +620,18 @@ class PushNotificationService extends ChangeNotifier {
         priority: Priority.high,
       );
       const details = NotificationDetails(android: androidDetails);
+      String? payload;
+      if (chatId != null && chatId.isNotEmpty) {
+        payload = 'chat:$chatId';
+      } else if (type == 'message' && title.startsWith('New message from ')) {
+        payload = 'sender:${title.substring('New message from '.length)}';
+      }
       await _localNotifications.show(
         itemId.hashCode.abs() % 100000,
         title,
         body,
         details,
+        payload: payload,
       );
     } catch (e) {
       debugPrint('Show local notification skipped: $e');
@@ -440,6 +643,7 @@ class PushNotificationService extends ChangeNotifier {
     _realtimeChannel?.unsubscribe();
     _tokenRefreshSub?.cancel();
     _onMessageSub?.cancel();
+    _onMessageOpenedSub?.cancel();
     super.dispose();
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/state/listings_provider.dart';
 import '../../core/state/provider_ext.dart';
+import '../../core/theme/swap_colors.dart';
 import '../create_listing/create_listing_page.dart';
 import '../home/item_details_page.dart';
 import '../home/models/swap_item.dart';
@@ -76,10 +77,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final listings = maybeWatch<ListingsProvider>(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
         title: const Text('Favorites'),
         actions: [

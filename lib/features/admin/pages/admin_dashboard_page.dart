@@ -334,11 +334,12 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       _reportsTab => ('Reports', const ReportsPage()),
       _ => ('Broadcast', const BroadcastNotificationPage()),
     };
+    final c = context.swapColors;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: c.surface,
             title: Text(title),
           ),
           body: page,
@@ -347,97 +348,22 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     );
   }
 
-  void _showAlerts() {
-    final stats = _stats;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (ctx) {
-        Widget alert(IconData icon, String title, String subtitle, int tab) {
-          return ListTile(
-            leading: _IconBox(icon: icon),
-            title: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: SwapColors.ink,
-              ),
-            ),
-            subtitle: Text(
-              subtitle,
-              style: const TextStyle(fontSize: 12, color: SwapColors.muted),
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded,
-                color: SwapColors.subtle),
-            onTap: () {
-              Navigator.pop(ctx);
-              _openSection(tab);
-            },
-          );
-        }
-
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  'Needs your attention',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: SwapColors.ink,
-                  ),
-                ),
-              ),
-              alert(
-                Icons.inventory_2_outlined,
-                '${_fmt(stats.pendingListings)} listings awaiting approval',
-                'Review the approval queue',
-                _listingsTab,
-              ),
-              alert(
-                Icons.badge_outlined,
-                '${stats.pendingVerifications} ID verifications pending',
-                'Verify new traders',
-                _usersTab,
-              ),
-              alert(
-                Icons.flag_outlined,
-                '${stats.openReports} open reports',
-                'Resolve user-submitted reports',
-                _reportsTab,
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final stats = _stats;
     final growthCaption =
         _period == _StatsPeriod.allTime ? 'since launch' : 'vs. prior period';
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       body: SafeArea(
         child: Column(
           children: [
-            _AdminHeader(
-              alertCount: 3,
-              onAlertsTap: _showAlerts,
-            ),
+            const _AdminHeader(),
             Expanded(
               child: RefreshIndicator(
-                color: SwapColors.ink,
+                color: c.ink,
                 onRefresh: _refresh,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -451,30 +377,30 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Admin Dashboard',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: SwapColors.muted,
+                                  color: c.muted,
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              const Text(
+                              Text(
                                 'Dashboard & Statistics',
                                 style: TextStyle(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w800,
-                                  color: SwapColors.ink,
+                                  color: c.ink,
                                   letterSpacing: -0.3,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 _updatedLabel(_lastUpdated),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
-                                  color: SwapColors.subtle,
+                                  color: c.subtle,
                                 ),
                               ),
                             ],
@@ -484,16 +410,16 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           tooltip: 'Refresh statistics',
                           onTap: _refresh,
                           child: _refreshing
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: SwapColors.ink,
+                                    color: c.ink,
                                   ),
                                 )
-                              : const Icon(Icons.refresh_rounded,
-                                  size: 20, color: SwapColors.ink),
+                              : Icon(Icons.refresh_rounded,
+                                  size: 20, color: c.ink),
                         ),
                       ],
                     ),
@@ -521,8 +447,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       growth: stats.usersGrowth,
                       footer: Text(
                         growthCaption,
-                        style: const TextStyle(
-                            fontSize: 11, color: SwapColors.muted),
+                        style: TextStyle(fontSize: 11, color: c.muted),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -532,22 +457,19 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       growth: stats.listingsGrowth,
                       footer: Row(
                         children: [
-                          const Icon(Icons.circle,
-                              size: 7, color: SwapColors.ink),
+                          Icon(Icons.circle, size: 7, color: c.ink),
                           const SizedBox(width: 5),
                           Text(
                             'Active: ${_fmt(stats.activeListings)}',
-                            style: const TextStyle(
-                                fontSize: 11, color: SwapColors.muted),
+                            style: TextStyle(fontSize: 11, color: c.muted),
                           ),
                           const Spacer(),
-                          const Icon(Icons.schedule_rounded,
-                              size: 12, color: SwapColors.warning),
+                          Icon(Icons.schedule_rounded,
+                              size: 12, color: c.warning),
                           const SizedBox(width: 4),
                           Text(
                             'Pending: ${_fmt(stats.pendingListings)}',
-                            style: const TextStyle(
-                                fontSize: 11, color: SwapColors.muted),
+                            style: TextStyle(fontSize: 11, color: c.muted),
                           ),
                         ],
                       ),
@@ -564,14 +486,13 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                               fraction: stats.totalSwaps == 0
                                   ? 0
                                   : stats.completedSwaps / stats.totalSwaps,
-                              color: SwapColors.success,
+                              color: c.success,
                             ),
                           ),
                           const SizedBox(width: 10),
                           Text(
                             'Completed: ${_fmt(stats.completedSwaps)}',
-                            style: const TextStyle(
-                                fontSize: 11, color: SwapColors.muted),
+                            style: TextStyle(fontSize: 11, color: c.muted),
                           ),
                         ],
                       ),
@@ -581,20 +502,19 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     // ---- Listings by category ----
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Listings by Category',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
-                              color: SwapColors.ink,
+                              color: c.ink,
                             ),
                           ),
                         ),
                         Text(
                           '${_fmt(stats.totalListings)} total',
-                          style: const TextStyle(
-                              fontSize: 11, color: SwapColors.muted),
+                          style: TextStyle(fontSize: 11, color: c.muted),
                         ),
                       ],
                     ),
@@ -606,12 +526,12 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     const SizedBox(height: 22),
 
                     // ---- Quick actions ----
-                    const Text(
+                    Text(
                       'Quick Actions',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -654,37 +574,23 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
 /// "⇄ SwapIt Admin" bar pinned at the top of the page.
 class _AdminHeader extends StatelessWidget {
-  final int alertCount;
-  final VoidCallback onAlertsTap;
-
-  const _AdminHeader({required this.alertCount, required this.onAlertsTap});
+  const _AdminHeader();
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
       child: Row(
         children: [
-          const Icon(Icons.swap_horiz_rounded, size: 22, color: SwapColors.ink),
+          Icon(Icons.swap_horiz_rounded, size: 22, color: c.ink),
           const SizedBox(width: 6),
-          const Text(
+          Text(
             'SwapIt Admin',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
-            ),
-          ),
-          const Spacer(),
-          IconButton(
-            tooltip: 'Alerts',
-            onPressed: onAlertsTap,
-            icon: Badge(
-              isLabelVisible: alertCount > 0,
-              backgroundColor: SwapColors.danger,
-              smallSize: 8,
-              child: const Icon(Icons.notifications_none_rounded,
-                  color: SwapColors.ink),
+              color: c.ink,
             ),
           ),
         ],
@@ -706,12 +612,13 @@ class _CircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(
-          side: BorderSide(color: SwapColors.border),
+        color: c.surface,
+        shape: CircleBorder(
+          side: BorderSide(color: c.border),
         ),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -736,8 +643,9 @@ class _PeriodChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Material(
-      color: selected ? SwapColors.ink : SwapColors.fill,
+      color: selected ? c.ink : c.fill,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -750,7 +658,7 @@ class _PeriodChip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : SwapColors.inkSoft,
+              color: selected ? c.onInk : c.inkSoft,
             ),
           ),
         ),
@@ -774,13 +682,14 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final growth = this.growth;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: c.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: SwapColors.border),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -790,10 +699,10 @@ class _StatCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.muted,
+                    color: c.muted,
                   ),
                 ),
               ),
@@ -803,15 +712,15 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
               letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 10),
-          const Divider(height: 1, color: SwapColors.border),
+          Divider(height: 1, color: c.border),
           const SizedBox(height: 10),
           footer,
         ],
@@ -827,12 +736,13 @@ class _GrowthChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final positive = growth >= 0;
-    final color = positive ? SwapColors.success : SwapColors.danger;
+    final color = positive ? c.success : c.danger;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -860,19 +770,20 @@ class _GrowthChip extends StatelessWidget {
 
 class _ProgressBar extends StatelessWidget {
   final double fraction;
-  final Color color;
+  final Color? color;
 
-  const _ProgressBar({required this.fraction, this.color = SwapColors.ink});
+  const _ProgressBar({required this.fraction, this.color});
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return ClipRRect(
       borderRadius: BorderRadius.circular(4),
       child: LinearProgressIndicator(
         value: fraction.clamp(0.0, 1.0),
         minHeight: 5,
-        color: color,
-        backgroundColor: SwapColors.fill,
+        color: color ?? c.ink,
+        backgroundColor: c.fill,
       ),
     );
   }
@@ -889,16 +800,17 @@ class _CategoryBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: c.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: SwapColors.border),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         children: [
           for (var i = 0; i < categories.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: SwapColors.border),
+            if (i > 0) Divider(height: 1, color: c.border),
             _CategoryRow(
               category: categories[i],
               share: totalListings == 0
@@ -920,6 +832,7 @@ class _CategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Column(
@@ -930,19 +843,19 @@ class _CategoryRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   category.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.ink,
+                    color: c.ink,
                   ),
                 ),
               ),
               Text(
                 _fmt(category.total),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: SwapColors.ink,
+                  color: c.ink,
                 ),
               ),
             ],
@@ -954,12 +867,12 @@ class _CategoryRow extends StatelessWidget {
             children: [
               Text(
                 'Active: ${_fmt(category.active)}',
-                style: const TextStyle(fontSize: 11, color: SwapColors.muted),
+                style: TextStyle(fontSize: 11, color: c.muted),
               ),
               const Spacer(),
               Text(
                 'Pending: ${_fmt(category.pending)}',
-                style: const TextStyle(fontSize: 11, color: SwapColors.muted),
+                style: TextStyle(fontSize: 11, color: c.muted),
               ),
             ],
           ),
@@ -976,14 +889,15 @@ class _IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, size: 20, color: SwapColors.ink),
+      child: Icon(icon, size: 20, color: c.ink),
     );
   }
 }
@@ -1003,11 +917,12 @@ class _QuickActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Material(
-      color: Colors.white,
+      color: c.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: SwapColors.border),
+        side: BorderSide(color: c.border),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -1024,22 +939,21 @@ class _QuickActionTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: const TextStyle(
-                          fontSize: 11, color: SwapColors.muted),
+                      style: TextStyle(fontSize: 11, color: c.muted),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: SwapColors.subtle),
+              Icon(Icons.chevron_right_rounded, color: c.subtle),
             ],
           ),
         ),

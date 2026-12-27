@@ -136,7 +136,7 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('New swap offers'), findsOneWidget);
+    expect(find.text('Push notifications'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 

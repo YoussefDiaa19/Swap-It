@@ -23,6 +23,7 @@ Future<ReportSubmission?> showReportSheet(
   required List<String> reasons,
   required String successMessage,
 }) async {
+  final c = context.swapColors;
   final messenger = ScaffoldMessenger.of(context);
 
   final submission = await showModalBottomSheet<ReportSubmission>(
@@ -30,7 +31,7 @@ Future<ReportSubmission?> showReportSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: Colors.white,
+    backgroundColor: c.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -105,6 +106,7 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -122,40 +124,40 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                 Container(
                   width: 36,
                   height: 36,
-                  decoration: const BoxDecoration(
-                    color: SwapColors.fill,
+                  decoration: BoxDecoration(
+                    color: c.fill,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.flag_outlined,
                     size: 18,
-                    color: SwapColors.danger,
+                    color: c.danger,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     widget.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: SwapColors.ink,
+                      color: c.ink,
                     ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Close',
-                  icon: const Icon(Icons.close_rounded, color: SwapColors.inkSoft),
-                  onPressed: () => Navigator.pop(context, false),
+                  icon: Icon(Icons.close_rounded, color: c.inkSoft),
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             Text(
               widget.subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
-                color: SwapColors.muted,
+                color: c.muted,
                 height: 1.4,
               ),
             ),
@@ -170,20 +172,20 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Material(
                         color: _selectedReason == reason
-                            ? SwapColors.fill
-                            : Colors.white,
+                            ? c.fill
+                            : c.surface,
                         clipBehavior: Clip.antiAlias,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                           side: BorderSide(
                             color: _selectedReason == reason
-                                ? SwapColors.ink
-                                : SwapColors.border,
+                                ? c.ink
+                                : c.border,
                           ),
                         ),
                         child: RadioListTile<String>(
                           value: reason,
-                          activeColor: SwapColors.ink,
+                          activeColor: c.ink,
                           dense: true,
                           contentPadding:
                               const EdgeInsets.symmetric(horizontal: 10),
@@ -194,7 +196,7 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                               fontWeight: _selectedReason == reason
                                   ? FontWeight.w700
                                   : FontWeight.w500,
-                              color: SwapColors.ink,
+                              color: c.ink,
                             ),
                           ),
                         ),
@@ -207,26 +209,27 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
             TextField(
               controller: _notesController,
               maxLines: 2,
+              style: TextStyle(fontSize: 14, color: c.ink),
               decoration: InputDecoration(
                 hintText: 'Additional details (optional)...',
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontSize: 13,
-                  color: SwapColors.subtle,
+                  color: c.subtle,
                 ),
                 filled: true,
-                fillColor: SwapColors.fill,
+                fillColor: c.fill,
                 contentPadding: const EdgeInsets.all(12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.border),
+                  borderSide: BorderSide(color: c.border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.border),
+                  borderSide: BorderSide(color: c.border),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.ink),
+                  borderSide: BorderSide(color: c.ink),
                 ),
               ),
             ),
@@ -239,8 +242,8 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: SwapColors.ink,
-                        side: const BorderSide(color: SwapColors.border),
+                        foregroundColor: c.ink,
+                        side: BorderSide(color: c.border),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -268,9 +271,9 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
                                 ),
                               ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: SwapColors.ink,
-                        disabledBackgroundColor: SwapColors.border,
-                        foregroundColor: Colors.white,
+                        backgroundColor: c.ink,
+                        disabledBackgroundColor: c.border,
+                        foregroundColor: c.onInk,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),

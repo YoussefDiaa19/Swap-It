@@ -76,10 +76,6 @@ begin
   )
   on conflict (id) do nothing;
 
-  insert into public.user_settings (user_id)
-  values (new.id)
-  on conflict (user_id) do nothing;
-
   return new;
 end;
 $$;
@@ -90,24 +86,7 @@ create trigger on_auth_user_created
   for each row execute function public.handle_new_user();
 
 -- -----------------------------------------------------------------------------
--- 2. USER SETTINGS (mirrors SettingsPage toggles)
--- -----------------------------------------------------------------------------
-create table if not exists public.user_settings (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
-  offer_alerts boolean not null default true,
-  message_alerts boolean not null default true,
-  wishlist_matches boolean not null default true,
-  email_digest boolean not null default false,
-  accept_cash_offset boolean not null default true,
-  wildcard_proposals boolean not null default false,
-  trade_radius text not null default '25 km',
-  show_location boolean not null default true,
-  show_online_status boolean not null default true,
-  updated_at timestamptz not null default now()
-);
-
--- -----------------------------------------------------------------------------
--- 3. LISTINGS (mirrors SwapItem + MyListing + Admin ListingsManagement)
+-- 2. LISTINGS (mirrors SwapItem + MyListing + Admin ListingsManagement)
 -- -----------------------------------------------------------------------------
 create table if not exists public.listings (
   id uuid primary key default gen_random_uuid(),
@@ -259,7 +238,6 @@ create table if not exists public.user_notifications (
 -- 9. ROW LEVEL SECURITY (RLS) POLICIES
 -- -----------------------------------------------------------------------------
 alter table public.profiles enable row level security;
-alter table public.user_settings enable row level security;
 alter table public.listings enable row level security;
 alter table public.favorites enable row level security;
 alter table public.blocked_users enable row level security;
@@ -278,10 +256,6 @@ create policy "Users can update own profile or admin can update any"
   on public.profiles for update using (auth.uid() = id or public.is_admin());
 create policy "Admins can delete profiles"
   on public.profiles for delete using (public.is_admin());
-
--- User settings
-create policy "Users can manage own settings"
-  on public.user_settings for all using (auth.uid() = user_id);
 
 -- Listings
 create policy "Approved listings or own listings or admin can view"

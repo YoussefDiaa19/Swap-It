@@ -1,14 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 import '../models/swap_item.dart';
 import 'swap_item_image.dart';
 
 /// Item card rendered in the 2-column home feed grid.
-///
-/// Features:
-/// - Rounded image container with condition pill & heart favorite button
-/// - Bold item title
-/// - "LOOKING FOR:" wishlist preview
-/// - Owner username and swap action icon
 class ItemCard extends StatelessWidget {
   final SwapItem item;
   final VoidCallback onTap;
@@ -23,16 +18,17 @@ class ItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: c.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+          border: Border.all(color: c.border, width: 0.8),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -41,12 +37,11 @@ class ItemCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Image Container with Overlays
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(15)),
               child: Stack(
                 children: [
-                  // Item Photo
                   AspectRatio(
                     aspectRatio: 1.05,
                     child: SwapItemImage(
@@ -54,8 +49,6 @@ class ItemCard extends StatelessWidget {
                       fallbackIcon: Icons.camera_alt_outlined,
                     ),
                   ),
-
-                  // Top-Right: Circular favorite heart button
                   Positioned(
                     top: 8,
                     right: 8,
@@ -65,11 +58,11 @@ class ItemCard extends StatelessWidget {
                         width: 30,
                         height: 30,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: c.surface.withValues(alpha: 0.92),
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.08),
+                              color: Colors.black.withValues(alpha: 0.12),
                               blurRadius: 4,
                             ),
                           ],
@@ -79,36 +72,33 @@ class ItemCard extends StatelessWidget {
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
                           size: 16,
-                          color: item.isFavorite
-                              ? const Color(0xFFDC2626)
-                              : const Color(0xFF374151),
+                          color: item.isFavorite ? c.danger : c.inkSoft,
                         ),
                       ),
                     ),
                   ),
-
-                  // Bottom-Left: Condition Pill
                   Positioned(
                     left: 8,
                     bottom: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.95),
+                        color: c.surface.withValues(alpha: 0.94),
                         borderRadius: BorderRadius.circular(6),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
+                            color: Colors.black.withValues(alpha: 0.10),
                             blurRadius: 4,
                           ),
                         ],
                       ),
                       child: Text(
                         item.condition,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF111827),
+                          color: c.ink,
                           letterSpacing: 0.5,
                         ),
                       ),
@@ -117,70 +107,60 @@ class ItemCard extends StatelessWidget {
                 ],
               ),
             ),
-
-            // Text Info Section
             Padding(
               padding: const EdgeInsets.all(10.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Title
                   Text(
                     item.shortTitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF111827),
+                      color: c.ink,
                       letterSpacing: -0.2,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 6),
-
-                  // "LOOKING FOR:" label
-                  const Text(
+                  Text(
                     'LOOKING FOR:',
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF9CA3AF),
+                      color: c.subtle,
                       letterSpacing: 0.6,
                     ),
                   ),
                   const SizedBox(height: 2),
-
-                  // Wishlist items preview
                   Text(
                     item.wishlistSummary,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFF4B5563),
+                      color: c.inkSoft,
                       height: 1.25,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-
                   const SizedBox(height: 10),
-
-                  // Bottom Row: @username + swap icon
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         item.ownerUsername,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF6B7280),
+                          color: c.muted,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.swap_horiz_rounded,
                         size: 16,
-                        color: Color(0xFF111827),
+                        color: c.ink,
                       ),
                     ],
                   ),

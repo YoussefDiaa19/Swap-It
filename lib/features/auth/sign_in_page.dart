@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/swap_colors.dart';
 import 'auth_navigation.dart';
 import 'sign_up_page.dart';
 import 'widgets/sign_in_form.dart';
@@ -9,8 +10,9 @@ class SignInPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -39,6 +41,7 @@ class SignInPage extends StatelessWidget {
 ///
 /// Resolves to `true` if the user signed in.
 Future<bool?> showSignInSheet(BuildContext context) {
+  final c = context.swapColors;
   final navigator = Navigator.of(context);
   final rootNavigator = Navigator.of(context, rootNavigator: true);
   final messenger = ScaffoldMessenger.of(context);
@@ -47,7 +50,7 @@ Future<bool?> showSignInSheet(BuildContext context) {
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: Colors.white,
+    backgroundColor: c.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),

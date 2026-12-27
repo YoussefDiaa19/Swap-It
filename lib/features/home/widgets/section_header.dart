@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
-/// Section title row with "Recent Drops", "Verified" subtitle/tag,
-/// and "Filters (2)" action button.
+/// Section title row with "Recent Drops", subtitle tag, and Filters action pill.
 class SectionHeader extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -20,38 +20,36 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.only(left: 16, right: 16, top: 18, bottom: 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Section Title + Verified subtitle
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF111827),
+                  color: c.ink,
                   letterSpacing: -0.3,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF9CA3AF),
+                  color: c.subtle,
                 ),
               ),
             ],
           ),
-
-          // Filters pill button (with active styling + quick X reset when filtered)
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -61,12 +59,12 @@ class SectionHeader extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: filterCount > 0
-                        ? const Color(0xFF111827)
-                        : const Color(0xFFF3F4F6),
+                    color: filterCount > 0 ? c.ink : c.fill,
                     borderRadius: BorderRadius.circular(16),
-                    border:
-                        Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+                    border: Border.all(
+                      color: filterCount > 0 ? c.ink : c.border,
+                      width: 0.8,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -74,9 +72,7 @@ class SectionHeader extends StatelessWidget {
                       Icon(
                         Icons.filter_list_rounded,
                         size: 14,
-                        color: filterCount > 0
-                            ? Colors.white
-                            : const Color(0xFF374151),
+                        color: filterCount > 0 ? c.onInk : c.inkSoft,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -84,9 +80,7 @@ class SectionHeader extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: filterCount > 0
-                              ? Colors.white
-                              : const Color(0xFF374151),
+                          color: filterCount > 0 ? c.onInk : c.inkSoft,
                         ),
                       ),
                     ],
@@ -101,14 +95,14 @@ class SectionHeader extends StatelessWidget {
                     width: 24,
                     height: 24,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
+                      color: c.fill,
                       shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                      border: Border.all(color: c.border),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.close_rounded,
                       size: 14,
-                      color: Color(0xFF111827),
+                      color: c.ink,
                     ),
                   ),
                 ),

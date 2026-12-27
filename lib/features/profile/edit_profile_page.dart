@@ -116,8 +116,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
         title: const Text('Edit Profile'),
         actions: [
@@ -135,7 +136,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
           else
             TextButton(
               onPressed: _save,
-              style: TextButton.styleFrom(foregroundColor: SwapColors.ink),
+              style: TextButton.styleFrom(foregroundColor: c.ink),
               child: const Text('Save', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
         ],
@@ -150,16 +151,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 padding: const EdgeInsets.all(12),
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
+                  color: c.dangerFill,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFECACA)),
+                  border: Border.all(color: c.dangerBorder),
                 ),
                 child: Text(
                   _errorText!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.danger,
+                    color: c.danger,
                   ),
                 ),
               ),
@@ -170,7 +171,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   UserAvatar(imageUrl: _avatarPath, size: 88),
                   TextButton.icon(
                     onPressed: _changePhoto,
-                    style: TextButton.styleFrom(foregroundColor: SwapColors.ink),
+                    style: TextButton.styleFrom(foregroundColor: c.ink),
                     icon: const Icon(Icons.photo_camera_outlined, size: 18),
                     label: const Text('Change photo'),
                   ),
@@ -199,46 +200,47 @@ class _EditProfilePageState extends State<EditProfilePage> {
               enabled: false,
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'City / Governorate',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               initialValue: _selectedCity,
               isExpanded: true,
+              dropdownColor: c.surface,
               decoration: InputDecoration(
                 hintText: 'Select city',
                 filled: true,
-                fillColor: SwapColors.fill,
+                fillColor: c.fill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.border),
+                  borderSide: BorderSide(color: c.border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.border),
+                  borderSide: BorderSide(color: c.border),
                 ),
               ),
               items: egyptCities
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .map((city) => DropdownMenuItem(value: city, child: Text(city)))
                   .toList(),
-              onChanged: (c) => setState(() {
-                _selectedCity = c;
+              onChanged: (city) => setState(() {
+                _selectedCity = city;
                 _selectedArea = null;
               }),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'Area / District',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
@@ -246,19 +248,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
               key: ValueKey('edit_area_$_selectedCity'),
               initialValue: _selectedArea,
               isExpanded: true,
+              dropdownColor: c.surface,
               decoration: InputDecoration(
                 hintText: _selectedCity == null
                     ? 'Select a city first'
                     : 'Select area',
                 filled: true,
-                fillColor: SwapColors.fill,
+                fillColor: c.fill,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.border),
+                  borderSide: BorderSide(color: c.border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: SwapColors.border),
+                  borderSide: BorderSide(color: c.border),
                 ),
               ),
               items: (_selectedCity == null

@@ -66,6 +66,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
   }
 
   Future<void> _confirmLogOut() async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -81,7 +82,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: TextButton.styleFrom(
-              foregroundColor: SwapColors.danger,
+              foregroundColor: c.danger,
             ),
             child: const Text('Log Out'),
           ),
@@ -106,14 +107,15 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final user = maybeWatch<AuthProvider>(context)?.currentUser ?? _adminUser;
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
 
       // App bar
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.background,
         automaticallyImplyLeading: false,
         centerTitle: false,
         titleSpacing: 16,
@@ -124,19 +126,19 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
               child: Text(
                 '@${user.username}',
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: SwapColors.ink,
+                  color: c.ink,
                 ),
               ),
             ),
             if (user.isVerified) ...[
               const SizedBox(width: 4),
-              const Icon(
+              Icon(
                 Icons.verified,
                 size: 17,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ],
           ],
@@ -181,43 +183,20 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Admin profile header
                   ProfileHeader(
                     user: user,
                     onAvatarTap: _openEditProfile,
                   ),
-
                   const SizedBox(height: 20),
-
-                  // Admin role card
-                  _buildAdminRoleCard(),
-
+                  _buildAdminRoleCard(c),
                   const SizedBox(height: 20),
-
-                  // Account information
-                  _buildSectionTitle('Account Information'),
-
+                  _buildSectionTitle(c, 'Account Information'),
                   const SizedBox(height: 12),
-
-                  _buildAccountInformation(),
-
+                  _buildAccountInformation(c),
                   const SizedBox(height: 20),
-
-                  // About section
-                  _buildSectionTitle('About'),
-
+                  _buildSectionTitle(c, 'About'),
                   const SizedBox(height: 12),
-
-                  _buildAboutCard(),
-
-                  const SizedBox(height: 20),
-
-                  // Account status
-                  _buildSectionTitle('Account Status'),
-
-                  const SizedBox(height: 12),
-
-                  _buildStatusCard(),
+                  _buildAboutCard(c),
                 ],
               ),
             ),
@@ -229,11 +208,11 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
 
   // ------------------------------------------------ UI sections
 
-  Widget _buildAdminRoleCard() {
+  Widget _buildAdminRoleCard(SwapPalette c) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -242,13 +221,13 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: c.surface,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.admin_panel_settings_rounded,
               size: 26,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const SizedBox(width: 12),
@@ -256,12 +235,12 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Platform Administrator',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: SwapColors.ink,
+                    color: c.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -269,15 +248,15 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                   'Managing the SwapIt platform',
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: SwapColors.muted,
+                    color: c.muted,
                   ),
                 ),
               ],
             ),
           ),
-          const Icon(
+          Icon(
             Icons.verified,
-            color: SwapColors.success,
+            color: c.success,
             size: 21,
           ),
         ],
@@ -285,24 +264,24 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
     );
   }
 
-  Widget _buildSectionTitle(String title) {
+  Widget _buildSectionTitle(SwapPalette c, String title) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 17,
         fontWeight: FontWeight.w800,
-        color: SwapColors.ink,
+        color: c.ink,
       ),
     );
   }
 
-  Widget _buildAccountInformation() {
+  Widget _buildAccountInformation(SwapPalette c) {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: 14,
         vertical: 6,
       ),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: Column(
         children: [
           _InfoTile(
@@ -310,25 +289,25 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
             label: 'Full Name',
             value: _adminUser.fullName,
           ),
-          _buildDivider(),
+          _buildDivider(c),
           _InfoTile(
             icon: Icons.alternate_email_rounded,
             label: 'Username',
             value: '@${_adminUser.username}',
           ),
-          _buildDivider(),
+          _buildDivider(c),
           _InfoTile(
             icon: Icons.email_outlined,
             label: 'Email Address',
             value: _adminUser.email,
           ),
-          _buildDivider(),
+          _buildDivider(c),
           _InfoTile(
             icon: Icons.location_on_outlined,
             label: 'Location',
             value: _adminUser.location,
           ),
-          _buildDivider(),
+          _buildDivider(c),
           _InfoTile(
             icon: Icons.calendar_today_outlined,
             label: 'Member Since',
@@ -339,102 +318,34 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
     );
   }
 
-  Widget _buildAboutCard() {
+  Widget _buildAboutCard(SwapPalette c) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: Text(
-        _adminUser.bio.isEmpty
-            ? 'No bio added yet.'
-            : _adminUser.bio,
-        style: const TextStyle(
+        _adminUser.bio.isEmpty ? 'No bio added yet.' : _adminUser.bio,
+        style: TextStyle(
           fontSize: 14,
           height: 1.5,
-          color: SwapColors.inkSoft,
+          color: c.inkSoft,
         ),
       ),
     );
   }
 
-  Widget _buildStatusCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.verified_user_outlined,
-                color: SwapColors.success,
-                size: 22,
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Verified Administrator',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: SwapColors.ink,
-                  ),
-                ),
-              ),
-              _StatusBadge(
-                label: _adminUser.isVerified ? 'Verified' : 'Unverified',
-                isVerified: _adminUser.isVerified,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _buildDivider(),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              const Icon(
-                Icons.shield_outlined,
-                color: SwapColors.ink,
-                size: 22,
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'Trust Level',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: SwapColors.ink,
-                  ),
-                ),
-              ),
-              Text(
-                'LEVEL ${_adminUser.trustLevel}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: SwapColors.muted,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return const Divider(
+  Widget _buildDivider(SwapPalette c) {
+    return Divider(
       height: 1,
-      color: SwapColors.border,
+      color: c.border,
     );
   }
 
-  BoxDecoration _cardDecoration() {
+  BoxDecoration _cardDecoration(SwapPalette c) {
     return BoxDecoration(
-      color: Colors.white,
+      color: c.surface,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: SwapColors.border),
+      border: Border.all(color: c.border),
     );
   }
 }
@@ -454,6 +365,7 @@ class _InfoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
       child: Row(
@@ -461,7 +373,7 @@ class _InfoTile extends StatelessWidget {
           Icon(
             icon,
             size: 20,
-            color: SwapColors.muted,
+            color: c.muted,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -470,60 +382,24 @@ class _InfoTile extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
-                    color: SwapColors.muted,
+                    color: c.muted,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   value,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.ink,
+                    color: c.ink,
                   ),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  final String label;
-  final bool isVerified;
-
-  const _StatusBadge({
-    required this.label,
-    required this.isVerified,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: isVerified
-            ? const Color(0xFFDCFCE7)
-            : const Color(0xFFFEE2E2),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: isVerified
-              ? SwapColors.success
-              : SwapColors.danger,
-        ),
       ),
     );
   }

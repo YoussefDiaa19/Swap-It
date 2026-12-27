@@ -255,56 +255,60 @@ class _UserManagementPageState extends State<UserManagementPage> {
 
   /// Opens the User Inspector modal sheet directly on top of the screen.
   Future<void> _inspect(_ManagedUser user) async {
+    final sheetPalette = context.swapColors;
     FocusScope.of(context).unfocus();
     setState(() => _selected = user);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: sheetPalette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => DraggableScrollableSheet(
-          initialChildSize: 0.78,
-          minChildSize: 0.5,
-          maxChildSize: 0.94,
-          expand: false,
-          builder: (_, scrollController) => SingleChildScrollView(
-            controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-            child: Column(
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: SwapColors.border,
-                      borderRadius: BorderRadius.circular(2),
+        builder: (sheetCtx, setSheetState) {
+          final sc = sheetCtx.swapColors;
+          return DraggableScrollableSheet(
+            initialChildSize: 0.78,
+            minChildSize: 0.5,
+            maxChildSize: 0.94,
+            expand: false,
+            builder: (_, scrollController) => SingleChildScrollView(
+              controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              child: Column(
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: sc.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                _UserInspector(
-                  key: ValueKey(user.handle),
-                  user: user,
-                  onUpdateStatus: (status) async {
-                    await _updateStatus(user, status);
-                    if (sheetCtx.mounted) setSheetState(() {});
-                  },
-                  onDelete: () async {
-                    final deleted = await _deleteUser(user);
-                    if (deleted && sheetCtx.mounted) {
-                      Navigator.pop(sheetCtx);
-                    }
-                  },
-                ),
-              ],
+                  _UserInspector(
+                    key: ValueKey(user.handle),
+                    user: user,
+                    onUpdateStatus: (status) async {
+                      await _updateStatus(user, status);
+                      if (sheetCtx.mounted) setSheetState(() {});
+                    },
+                    onDelete: () async {
+                      final deleted = await _deleteUser(user);
+                      if (deleted && sheetCtx.mounted) {
+                        Navigator.pop(sheetCtx);
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -335,6 +339,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
   }
 
   Future<bool> _deleteUser(_ManagedUser user) async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -350,7 +355,7 @@ class _UserManagementPageState extends State<UserManagementPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: const Text('Delete'),
           ),
         ],
@@ -380,21 +385,22 @@ class _UserManagementPageState extends State<UserManagementPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final visible = _visibleUsers;
     final selected = _selected;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
+      backgroundColor: c.surfaceAlt,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.surface,
         automaticallyImplyLeading: false,
         centerTitle: false,
         titleSpacing: 20,
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.swap_horiz_rounded, color: SwapColors.ink),
-            SizedBox(width: 14),
-            Text('SwapIt Admin'),
+            Icon(Icons.swap_horiz_rounded, color: c.ink),
+            const SizedBox(width: 14),
+            const Text('SwapIt Admin'),
           ],
         ),
         actions: [
@@ -413,13 +419,13 @@ class _UserManagementPageState extends State<UserManagementPage> {
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'User Management',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      color: SwapColors.ink,
+                      color: c.ink,
                       letterSpacing: -0.6,
                     ),
                   ),
@@ -429,24 +435,24 @@ class _UserManagementPageState extends State<UserManagementPage> {
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Manage marketplace accounts, moderation status, and swap activity',
               style: TextStyle(
                 fontSize: 13.5,
-                color: SwapColors.muted,
+                color: c.muted,
                 height: 1.4,
               ),
             ),
             const SizedBox(height: 16),
-            _buildFilters(),
+            _buildFilters(c),
             const SizedBox(height: 16),
             if (visible.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Text(
                   'No users match your search.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: SwapColors.muted),
+                  style: TextStyle(color: c.muted),
                 ),
               ),
             for (final user in visible)
@@ -461,33 +467,33 @@ class _UserManagementPageState extends State<UserManagementPage> {
     );
   }
 
-  Widget _buildFilters() {
+  Widget _buildFilters(SwapPalette c) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: Column(
         children: [
           TextField(
             onChanged: (value) => setState(() => _query = value),
-            style: const TextStyle(fontSize: 14, color: SwapColors.ink),
+            style: TextStyle(fontSize: 14, color: c.ink),
             decoration: InputDecoration(
               hintText: 'Search by name, @handle, or email...',
-              hintStyle: const TextStyle(fontSize: 14, color: SwapColors.muted),
-              prefixIcon: const Icon(
+              hintStyle: TextStyle(fontSize: 14, color: c.muted),
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 20,
-                color: SwapColors.inkSoft,
+                color: c.inkSoft,
               ),
               filled: true,
-              fillColor: SwapColors.fill,
+              fillColor: c.fill,
               isDense: true,
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: SwapColors.border),
+                borderSide: BorderSide(color: c.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: SwapColors.ink),
+                borderSide: BorderSide(color: c.ink),
               ),
             ),
           ),
@@ -525,11 +531,12 @@ class _UserManagementPageState extends State<UserManagementPage> {
   }
 }
 
-BoxDecoration _cardDecoration({bool highlighted = false}) => BoxDecoration(
-      color: Colors.white,
+BoxDecoration _cardDecoration(SwapPalette c, {bool highlighted = false}) =>
+    BoxDecoration(
+      color: c.surface,
       borderRadius: BorderRadius.circular(12),
       border: Border.all(
-        color: highlighted ? SwapColors.ink : SwapColors.border,
+        color: highlighted ? c.ink : c.border,
         width: highlighted ? 1.5 : 1,
       ),
     );
@@ -550,8 +557,10 @@ class _FilterMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return PopupMenuButton<int>(
       tooltip: 'Filter by $name',
+      color: c.surface,
       position: PopupMenuPosition.under,
       // PopupMenuButton ignores null values, so -1 stands for "All".
       onSelected: (i) => onSelected(i == -1 ? null : i),
@@ -563,9 +572,9 @@ class _FilterMenu extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: SwapColors.fill,
+          color: c.fill,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: SwapColors.border),
+          border: Border.all(color: c.border),
         ),
         child: Row(
           children: [
@@ -574,17 +583,17 @@ class _FilterMenu extends StatelessWidget {
                 '$name: ${selected ?? 'All'}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: SwapColors.ink,
+                  color: c.ink,
                 ),
               ),
             ),
-            const Icon(
+            Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 18,
-              color: SwapColors.muted,
+              color: c.muted,
             ),
           ],
         ),
@@ -593,52 +602,53 @@ class _FilterMenu extends StatelessWidget {
   }
 }
 
-/// Small rounded label. Grey by default.
+/// Small rounded label. Neutral fill by default.
 class _Pill extends StatelessWidget {
   final String text;
-  final Color background;
-  final Color foreground;
-  final Color? borderColor;
+  final Color? background;
+  final Color? foreground;
+  final bool hasBorder;
 
   const _Pill({
     required this.text,
-    this.background = SwapColors.fill,
-    this.foreground = SwapColors.ink,
-    this.borderColor = SwapColors.border,
+    this.background,
+    this.foreground,
+    this.hasBorder = true,
   });
 
-  /// Active = black, Suspended = red, Pending = grey.
-  factory _Pill.status(_AccountStatus status) => switch (status) {
+  /// Active = ink, Suspended = red, Pending = neutral.
+  factory _Pill.status(SwapPalette c, _AccountStatus status) => switch (status) {
         _AccountStatus.active => _Pill(
             text: status.label,
-            background: SwapColors.ink,
-            foreground: Colors.white,
-            borderColor: null,
+            background: c.ink,
+            foreground: c.onInk,
+            hasBorder: false,
           ),
         _AccountStatus.suspended => _Pill(
             text: status.label,
-            background: const Color(0xFFFEE2E2),
-            foreground: SwapColors.danger,
-            borderColor: null,
+            background: c.dangerFill,
+            foreground: c.danger,
+            hasBorder: false,
           ),
         _AccountStatus.pending => _Pill(text: status.label),
       };
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: background,
+        color: background ?? c.fill,
         borderRadius: BorderRadius.circular(20),
-        border: borderColor == null ? null : Border.all(color: borderColor!),
+        border: hasBorder ? Border.all(color: c.border) : null,
       ),
       child: Text(
         text,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: foreground,
+          color: foreground ?? c.ink,
         ),
       ),
     );
@@ -654,20 +664,21 @@ class _LabeledValue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: SwapColors.muted),
+          style: TextStyle(fontSize: 11, color: c.muted),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: SwapColors.ink,
+            color: c.ink,
           ),
         ),
       ],
@@ -688,12 +699,13 @@ class _UserCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final count = user.listings.length;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
-      decoration: _cardDecoration(highlighted: isSelected),
+      decoration: _cardDecoration(c, highlighted: isSelected),
       child: Column(
         children: [
           Row(
@@ -705,23 +717,23 @@ class _UserCard extends StatelessWidget {
                   children: [
                     Text(
                       user.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     Text(
                       user.handle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                   ],
                 ),
               ),
-              _Pill.status(user.status),
+              _Pill.status(c, user.status),
             ],
           ),
           const Divider(height: 18),
@@ -746,8 +758,8 @@ class _UserCard extends StatelessWidget {
               TextButton(
                 onPressed: onInspect,
                 style: TextButton.styleFrom(
-                  backgroundColor: SwapColors.fill,
-                  foregroundColor: SwapColors.ink,
+                  backgroundColor: c.fill,
+                  foregroundColor: c.ink,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -785,27 +797,28 @@ class _UserInspectorState extends State<_UserInspector> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final user = widget.user;
 
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'User Inspector',
                   style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
-                    color: SwapColors.ink,
+                    color: c.ink,
                   ),
                 ),
               ),
-              _Pill.status(user.status),
+              _Pill.status(c, user.status),
             ],
           ),
           const SizedBox(height: 14),
@@ -819,17 +832,17 @@ class _UserInspectorState extends State<_UserInspector> {
                   children: [
                     Text(
                       user.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     Text(
                       '${user.handle}\n${user.email}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                   ],
@@ -840,18 +853,18 @@ class _UserInspectorState extends State<_UserInspector> {
           const SizedBox(height: 16),
           Row(
             children: [
-              _statBox('Joined', user.joined),
+              _statBox(c, 'Joined', user.joined),
               const SizedBox(width: 8),
-              _statBox('Listings', '${user.listings.length}'),
+              _statBox(c, 'Listings', '${user.listings.length}'),
               const SizedBox(width: 8),
-              _statBox('Swaps', '${user.swaps} / ${user.activeSwaps}'),
+              _statBox(c, 'Swaps', '${user.swaps} / ${user.activeSwaps}'),
             ],
           ),
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: SwapColors.fill,
+              color: c.fill,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
@@ -859,39 +872,39 @@ class _UserInspectorState extends State<_UserInspector> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_on_outlined,
                       size: 15,
-                      color: SwapColors.muted,
+                      color: c.muted,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         user.location.isEmpty ? 'No location set' : user.location,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: SwapColors.ink,
+                          color: c.ink,
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Bio',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: SwapColors.muted,
+                    color: c.muted,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   user.bio.isEmpty ? 'No bio provided.' : user.bio,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: SwapColors.inkSoft,
+                    color: c.inkSoft,
                     height: 1.4,
                   ),
                 ),
@@ -900,12 +913,12 @@ class _UserInspectorState extends State<_UserInspector> {
           ),
           if (user.listings.isNotEmpty) ...[
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'User Listings',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
@@ -919,15 +932,15 @@ class _UserInspectorState extends State<_UserInspector> {
                         l.$1,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5),
+                        style: TextStyle(fontSize: 12.5, color: c.ink),
                       ),
                     ),
                     Text(
                       l.$2,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                   ],
@@ -935,28 +948,29 @@ class _UserInspectorState extends State<_UserInspector> {
               ),
           ],
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Account Status Control',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: SwapColors.fill,
+              color: c.fill,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: SwapColors.border),
+              border: Border.all(color: c.border),
             ),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<_AccountStatus>(
                 value: _draftStatus,
                 isExpanded: true,
+                dropdownColor: c.surface,
                 icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                style: const TextStyle(fontSize: 14, color: SwapColors.ink),
+                style: TextStyle(fontSize: 14, color: c.ink),
                 items: [
                   for (final status in _AccountStatus.values)
                     DropdownMenuItem(value: status, child: Text(status.label)),
@@ -970,7 +984,10 @@ class _UserInspectorState extends State<_UserInspector> {
             height: 44,
             child: ElevatedButton(
               onPressed: () => widget.onUpdateStatus(_draftStatus),
-              style: ElevatedButton.styleFrom(backgroundColor: SwapColors.ink),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.onInk,
+              ),
               child: const Text('Update Status'),
             ),
           ),
@@ -980,8 +997,8 @@ class _UserInspectorState extends State<_UserInspector> {
             child: OutlinedButton(
               onPressed: widget.onDelete,
               style: OutlinedButton.styleFrom(
-                foregroundColor: SwapColors.danger,
-                side: const BorderSide(color: SwapColors.danger),
+                foregroundColor: c.danger,
+                side: BorderSide(color: c.danger),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -992,19 +1009,19 @@ class _UserInspectorState extends State<_UserInspector> {
           const Divider(height: 32),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'User Listings',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: SwapColors.ink,
+                    color: c.ink,
                   ),
                 ),
               ),
               Text(
                 '${user.listings.length} ${user.listings.length == 1 ? 'item' : 'items'}',
-                style: const TextStyle(fontSize: 12, color: SwapColors.muted),
+                style: TextStyle(fontSize: 12, color: c.muted),
               ),
             ],
           ),
@@ -1013,25 +1030,25 @@ class _UserInspectorState extends State<_UserInspector> {
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: SwapColors.fill,
+                color: c.fill,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: SwapColors.border),
+                border: Border.all(color: c.border),
               ),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   status == 'Active'
-                      ? _Pill.status(_AccountStatus.active)
+                      ? _Pill.status(c, _AccountStatus.active)
                       : _Pill(text: status),
                 ],
               ),
@@ -1041,14 +1058,14 @@ class _UserInspectorState extends State<_UserInspector> {
     );
   }
 
-  Widget _statBox(String label, String value) {
+  Widget _statBox(SwapPalette c, String label, String value) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: SwapColors.fill,
+          color: c.fill,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: SwapColors.border),
+          border: Border.all(color: c.border),
         ),
         child: _LabeledValue(label, value),
       ),

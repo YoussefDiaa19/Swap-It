@@ -160,26 +160,27 @@ class ItemSpecsSection extends StatelessWidget {
         _ => 'e.g. 256GB, Box Included',
       };
 
-  InputDecoration _dropdownDecoration(String hint) {
+  InputDecoration _dropdownDecoration(SwapPalette c, String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF9CA3AF)),
+      hintStyle: TextStyle(fontSize: 13.5, color: c.subtle),
       filled: true,
-      fillColor: SwapColors.fill,
+      fillColor: c.fill,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: SwapColors.border),
+        borderSide: BorderSide(color: c.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: SwapColors.border),
+        borderSide: BorderSide(color: c.border),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final brands = brandsFor(category);
     final safeBrand = brands.contains(selectedBrand) ? selectedBrand : null;
     final safeValue =
@@ -195,7 +196,8 @@ class ItemSpecsSection extends StatelessWidget {
         DropdownButtonFormField<String>(
           key: ValueKey('brand_$category'),
           initialValue: safeBrand,
-          decoration: _dropdownDecoration('Select brand'),
+          dropdownColor: c.surface,
+          decoration: _dropdownDecoration(c, 'Select brand'),
           items: brands
               .map((b) => DropdownMenuItem(value: b, child: Text(b)))
               .toList(),
@@ -217,19 +219,20 @@ class ItemSpecsSection extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Estimated Value',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151),
+                      color: c.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
                     initialValue: safeValue,
                     isExpanded: true,
-                    decoration: _dropdownDecoration('Value est.'),
+                    dropdownColor: c.surface,
+                    decoration: _dropdownDecoration(c, 'Value est.'),
                     items: valueRanges
                         .map(
                           (v) => DropdownMenuItem(
@@ -250,10 +253,10 @@ class ItemSpecsSection extends StatelessWidget {
                 children: [
                   Text(
                     yearLabelFor(category),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151),
+                      color: c.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -261,7 +264,8 @@ class ItemSpecsSection extends StatelessWidget {
                     key: ValueKey('year_$category'),
                     initialValue: safeYear,
                     isExpanded: true,
-                    decoration: _dropdownDecoration(yearLabelFor(category)),
+                    dropdownColor: c.surface,
+                    decoration: _dropdownDecoration(c, yearLabelFor(category)),
                     items: years
                         .map(
                           (y) => DropdownMenuItem(
@@ -296,12 +300,12 @@ class ItemSpecsSection extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 14),
-        const Text(
+        Text(
           'Highlight Spec Tag (optional)',
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF374151),
+            color: c.inkSoft,
           ),
         ),
         const SizedBox(height: 6),

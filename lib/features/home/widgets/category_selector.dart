@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
 /// Horizontal category selector pills (All, Electronics, Fashion, Books, Home).
 class CategorySelector extends StatelessWidget {
@@ -21,6 +22,7 @@ class CategorySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return SizedBox(
       height: 38,
       child: ListView.separated(
@@ -30,7 +32,8 @@ class CategorySelector extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final category = categories[index];
-          final isSelected = category.toLowerCase() == selectedCategory.toLowerCase();
+          final isSelected =
+              category.toLowerCase() == selectedCategory.toLowerCase();
 
           return GestureDetector(
             onTap: () => onCategorySelected(category),
@@ -38,10 +41,10 @@ class CategorySelector extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
+                color: isSelected ? c.ink : c.fill,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: isSelected ? const Color(0xFF111827) : const Color(0xFFE5E7EB),
+                  color: isSelected ? c.ink : c.border,
                   width: 0.8,
                 ),
               ),
@@ -51,7 +54,7 @@ class CategorySelector extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected ? Colors.white : const Color(0xFF374151),
+                    color: isSelected ? c.onInk : c.inkSoft,
                   ),
                 ),
               ),

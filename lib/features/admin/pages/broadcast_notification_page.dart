@@ -6,9 +6,8 @@ import '../../../core/theme/swap_colors.dart';
 
 /// Admin "Broadcast Notification" page (tab 4 of [AdminNavWrapper]).
 ///
-/// Sends immediate platform-wide alerts to all registered SwapIt users over
-/// real Push & In-App Inbox channels backed by `broadcast_notifications` and
-/// `user_notifications` in Supabase.
+/// Sends immediate platform-wide push notifications to all registered SwapIt
+/// users backed by `broadcast_notifications` and `user_notifications` in Supabase.
 class BroadcastNotificationPage extends StatefulWidget {
   const BroadcastNotificationPage({super.key});
 
@@ -29,23 +28,12 @@ enum _BroadcastType {
   const _BroadcastType(this.label, this.icon);
 }
 
-enum _Channel {
-  push('Push Notification', Icons.notifications_active_outlined),
-  inApp('In-app inbox', Icons.inbox_outlined);
-
-  final String label;
-  final IconData icon;
-
-  const _Channel(this.label, this.icon);
-}
-
 class _BroadcastRecord {
   final String? id;
   final String title;
   final String message;
   final _BroadcastType type;
   final int recipientCount;
-  final Set<_Channel> channels;
   final DateTime time;
 
   const _BroadcastRecord({
@@ -54,7 +42,6 @@ class _BroadcastRecord {
     required this.message,
     required this.type,
     required this.recipientCount,
-    required this.channels,
     required this.time,
   });
 }
@@ -86,7 +73,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
   final _messageController = TextEditingController();
 
   _BroadcastType _type = _BroadcastType.announcement;
-  final Set<_Channel> _channels = {_Channel.push, _Channel.inApp};
   bool _sending = false;
   int _allUsersCount = 0;
 
@@ -99,7 +85,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                 'Always complete swaps in busy public places and never share payment details in chat.',
             type: _BroadcastType.safety,
             recipientCount: 5,
-            channels: const {_Channel.push, _Channel.inApp},
             time: DateTime.now().subtract(const Duration(days: 2)),
           ),
         ];
@@ -137,15 +122,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
           (t) => t.name == typeStr,
           orElse: () => _BroadcastType.announcement,
         );
-        final rawCh = (r['channels'] as List<dynamic>? ?? const ['push'])
-            .map((e) => e.toString())
-            .toSet();
-        final chSet = <_Channel>{};
-        if (rawCh.contains('push')) chSet.add(_Channel.push);
-        if (rawCh.contains('inApp') || rawCh.contains('in_app')) {
-          chSet.add(_Channel.inApp);
-        }
-        if (chSet.isEmpty) chSet.add(_Channel.push);
 
         loaded.add(
           _BroadcastRecord(
@@ -154,7 +130,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
             message: r['message'] as String? ?? '',
             type: bType,
             recipientCount: count,
-            channels: chSet,
             time: DateTime.tryParse(r['created_at']?.toString() ?? '') ??
                 DateTime.now(),
           ),
@@ -202,10 +177,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_channels.isEmpty) {
-      _snack('Choose at least one delivery channel.');
-      return;
-    }
 
     final reachText =
         '${_fmt(_allUsersCount)} registered user${_allUsersCount == 1 ? '' : 's'}';
@@ -241,13 +212,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
     final client = SupabaseConfig.clientOrNull;
     if (client != null) {
       try {
-        final channelKeys = _channels.map((c) {
-          return switch (c) {
-            _Channel.push => 'push',
-            _Channel.inApp => 'in_app',
-          };
-        }).toList();
-
         final row = await client
             .from('broadcast_notifications')
             .insert({
@@ -257,7 +221,7 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
               'message': message,
               'broadcast_type': _type.name,
               'audience': 'all_users',
-              'channels': channelKeys,
+              'channels': const ['push'],
               'is_scheduled': false,
             })
             .select('id')
@@ -311,7 +275,6 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
       message: message,
       type: _type,
       recipientCount: actualRecipientCount,
-      channels: Set.of(_channels),
       time: DateTime.now(),
     );
 
@@ -328,89 +291,91 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
   }
 
   void _openRecord(_BroadcastRecord record) {
+    final sheetPalette = context.swapColors;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _IconBox(icon: record.type.icon),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      record.title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: SwapColors.ink,
+      backgroundColor: sheetPalette.surface,
+      builder: (ctx) {
+        final c = ctx.swapColors;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _IconBox(icon: record.type.icon),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        record.title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: c.ink,
+                        ),
                       ),
                     ),
-                  ),
-                  const _StatusPill(),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                record.message,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.4,
-                  color: SwapColors.inkSoft,
+                    const _StatusPill(),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              _DetailRow('Type', record.type.label),
-              _DetailRow(
-                'Audience',
-                'All users · ${_fmt(record.recipientCount)}',
-              ),
-              _DetailRow(
-                'Channels',
-                record.channels.map((c) => c.label).join(', '),
-              ),
-              _DetailRow('Sent', _formatDateTime(record.time)),
-            ],
+                const SizedBox(height: 14),
+                Text(
+                  record.message,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: c.inkSoft,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _DetailRow('Type', record.type.label),
+                _DetailRow(
+                  'Audience',
+                  'All users · ${_fmt(record.recipientCount)}',
+                ),
+                const _DetailRow('Delivery', 'Push Notification'),
+                _DetailRow('Sent', _formatDateTime(record.time)),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  InputDecoration _inputDecoration(String hint) {
+  InputDecoration _inputDecoration(SwapPalette c, String hint) {
     OutlineInputBorder border(Color color) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: color),
         );
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: SwapColors.subtle, fontSize: 14),
+      hintStyle: TextStyle(color: c.subtle, fontSize: 14),
       filled: true,
-      fillColor: SwapColors.fill,
+      fillColor: c.fill,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      counterStyle: const TextStyle(fontSize: 11, color: SwapColors.subtle),
+      counterStyle: TextStyle(fontSize: 11, color: c.subtle),
       border: border(Colors.transparent),
       enabledBorder: border(Colors.transparent),
-      focusedBorder: border(SwapColors.ink),
-      errorBorder: border(SwapColors.danger),
-      focusedErrorBorder: border(SwapColors.danger),
+      focusedBorder: border(c.ink),
+      errorBorder: border(c.danger),
+      focusedErrorBorder: border(c.danger),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final title = _titleController.text.trim();
     final message = _messageController.text.trim();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       body: SafeArea(
         child: Column(
           children: [
@@ -425,19 +390,19 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                     children: [
-                      const Text(
+                      Text(
                         'Broadcast Notification',
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: SwapColors.ink,
+                          color: c.ink,
                           letterSpacing: -0.3,
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
+                      Text(
                         'Send real-time alerts to all SwapIt users',
-                        style: TextStyle(fontSize: 13, color: SwapColors.muted),
+                        style: TextStyle(fontSize: 13, color: c.muted),
                       ),
                       const SizedBox(height: 18),
 
@@ -445,19 +410,19 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: SwapColors.fill,
+                          color: c.fill,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: SwapColors.border),
+                          border: Border.all(color: c.border),
                         ),
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.groups_outlined,
                               size: 22,
-                              color: SwapColors.ink,
+                              color: c.ink,
                             ),
                             const SizedBox(width: 12),
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -466,15 +431,15 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
-                                      color: SwapColors.ink,
+                                      color: c.ink,
                                     ),
                                   ),
-                                  SizedBox(height: 2),
+                                  const SizedBox(height: 2),
                                   Text(
                                     'Delivered to everyone with a SwapIt account',
                                     style: TextStyle(
                                       fontSize: 11.5,
-                                      color: SwapColors.muted,
+                                      color: c.muted,
                                     ),
                                   ),
                                 ],
@@ -482,10 +447,10 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                             ),
                             Text(
                               _fmt(_allUsersCount),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: SwapColors.ink,
+                                color: c.ink,
                               ),
                             ),
                           ],
@@ -515,8 +480,9 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                         maxLength: _titleMax,
                         textInputAction: TextInputAction.next,
                         textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(fontSize: 14, color: c.ink),
                         decoration:
-                            _inputDecoration('e.g. New swap categories are live'),
+                            _inputDecoration(c, 'e.g. New swap categories are live'),
                         validator: (value) {
                           final text = value?.trim() ?? '';
                           if (text.isEmpty) return 'Enter a title';
@@ -532,7 +498,9 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                         minLines: 4,
                         maxLines: 6,
                         textCapitalization: TextCapitalization.sentences,
+                        style: TextStyle(fontSize: 14, color: c.ink),
                         decoration: _inputDecoration(
+                          c,
                           'Write what users should know...',
                         ),
                         validator: (value) {
@@ -542,39 +510,7 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 12),
-
-                      const _SectionTitle('Delivery channels'),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final channel in _Channel.values)
-                            _SelectChip(
-                              icon: channel.icon,
-                              label: channel.label,
-                              selected: _channels.contains(channel),
-                              showCheck: true,
-                              onTap: () => setState(() {
-                                if (!_channels.remove(channel)) {
-                                  _channels.add(channel);
-                                }
-                              }),
-                            ),
-                        ],
-                      ),
-                      if (_channels.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 6),
-                          child: Text(
-                            'Choose at least one channel',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: SwapColors.danger,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
 
                       const _SectionTitle('Preview'),
                       _NotificationPreview(
@@ -592,22 +528,22 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
                         height: 52,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: SwapColors.ink,
-                            foregroundColor: Colors.white,
+                            backgroundColor: c.ink,
+                            foregroundColor: c.onInk,
                             disabledBackgroundColor:
-                                SwapColors.ink.withValues(alpha: 0.6),
+                                c.ink.withValues(alpha: 0.6),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
                           onPressed: _sending ? null : _submit,
                           icon: _sending
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: c.onInk,
                                   ),
                                 )
                               : const Icon(Icons.send_rounded, size: 18),
@@ -624,35 +560,35 @@ class _BroadcastNotificationPageState extends State<BroadcastNotificationPage> {
 
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'Recent broadcasts',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: SwapColors.ink,
+                                color: c.ink,
                               ),
                             ),
                           ),
                           Text(
                             '${_history.length} total',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: SwapColors.muted,
+                              color: c.muted,
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 10),
                       if (_history.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
                           child: Center(
                             child: Text(
                               'No broadcasts yet',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: SwapColors.muted,
+                                color: c.muted,
                               ),
                             ),
                           ),
@@ -685,24 +621,25 @@ class _AdminHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
       child: Row(
         children: [
-          const Icon(Icons.swap_horiz_rounded, size: 22, color: SwapColors.ink),
+          Icon(Icons.swap_horiz_rounded, size: 22, color: c.ink),
           const SizedBox(width: 6),
-          const Text(
+          Text(
             'SwapIt Admin',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const Spacer(),
           IconButton(
             tooltip: 'Refresh Broadcasts',
-            icon: const Icon(Icons.refresh_rounded, size: 20),
+            icon: Icon(Icons.refresh_rounded, size: 20, color: c.ink),
             onPressed: onRefresh,
           ),
         ],
@@ -718,14 +655,15 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: SwapColors.inkSoft,
+          color: c.inkSoft,
         ),
       ),
     );
@@ -739,14 +677,15 @@ class _IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, size: 20, color: SwapColors.ink),
+      child: Icon(icon, size: 20, color: c.ink),
     );
   }
 }
@@ -755,22 +694,21 @@ class _SelectChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
-  final bool showCheck;
   final VoidCallback onTap;
 
   const _SelectChip({
     required this.icon,
     required this.label,
     required this.selected,
-    this.showCheck = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final foreground = selected ? Colors.white : SwapColors.inkSoft;
+    final c = context.swapColors;
+    final foreground = selected ? c.onInk : c.inkSoft;
     return Material(
-      color: selected ? SwapColors.ink : SwapColors.fill,
+      color: selected ? c.ink : c.fill,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -781,7 +719,7 @@ class _SelectChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                showCheck && selected ? Icons.check_rounded : icon,
+                icon,
                 size: 16,
                 color: foreground,
               ),
@@ -817,12 +755,13 @@ class _NotificationPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: SwapColors.border),
+        border: Border.all(color: c.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -831,30 +770,30 @@ class _NotificationPreview extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: SwapColors.ink,
+              color: c.ink,
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(type.icon, size: 19, color: Colors.white),
+            child: Icon(type.icon, size: 19, color: c.onInk),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
                     Text(
                       'SwapIt',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
-                    Spacer(),
+                    const Spacer(),
                     Text(
                       'now',
-                      style: TextStyle(fontSize: 11, color: SwapColors.subtle),
+                      style: TextStyle(fontSize: 11, color: c.subtle),
                     ),
                   ],
                 ),
@@ -866,7 +805,7 @@ class _NotificationPreview extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: isPlaceholder ? SwapColors.subtle : SwapColors.ink,
+                    color: isPlaceholder ? c.subtle : c.ink,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -877,8 +816,7 @@ class _NotificationPreview extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     height: 1.35,
-                    color:
-                        isPlaceholder ? SwapColors.subtle : SwapColors.inkSoft,
+                    color: isPlaceholder ? c.subtle : c.inkSoft,
                   ),
                 ),
               ],
@@ -895,18 +833,19 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: SwapColors.success.withValues(alpha: 0.1),
+        color: c.success.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: const Text(
+      child: Text(
         'Sent',
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: SwapColors.success,
+          color: c.success,
         ),
       ),
     );
@@ -926,14 +865,15 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final details =
         'All users · ${_fmt(record.recipientCount)} user${record.recipientCount == 1 ? '' : 's'}';
 
     return Material(
-      color: Colors.white,
+      color: c.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: SwapColors.border),
+        side: BorderSide(color: c.border),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -952,10 +892,10 @@ class _HistoryTile extends StatelessWidget {
                       record.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -963,9 +903,9 @@ class _HistoryTile extends StatelessWidget {
                       details,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                   ],
@@ -979,9 +919,9 @@ class _HistoryTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     timeLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: SwapColors.subtle,
+                      color: c.subtle,
                     ),
                   ),
                 ],
@@ -1002,6 +942,7 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -1011,16 +952,16 @@ class _DetailRow extends StatelessWidget {
             width: 110,
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+              style: TextStyle(fontSize: 13, color: c.muted),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ),
           ),

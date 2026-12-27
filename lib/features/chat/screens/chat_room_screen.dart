@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/state/auth_provider.dart';
 import '../../../core/state/blocked_users_store.dart';
@@ -41,10 +42,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _conversation = widget.conversation;
     _lastMessageCount = _conversation.messages.length;
     BlockedUsersStore.instance.addListener(_onBlockedChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _scrollToBottom(immediate: true);
-    });
   }
 
   @override
@@ -53,7 +50,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final provider = maybeRead<ChatProvider>(context);
     if (_chatProvider != provider) {
       _chatProvider = provider;
-      _chatProvider?.setActiveChat(_conversation.id);
+      final cid = _conversation.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _chatProvider?.setActiveChat(cid);
+        }
+      });
     }
   }
 
@@ -144,6 +146,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _confirmBlockUser() async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -158,7 +161,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: const Text('Block'),
           ),
         ],
@@ -195,10 +198,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       return;
     }
 
+    final nowLabel = formatChatTimestamp(DateTime.now());
     final newMsg = ChatMessage(
       id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
       text: text,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       isMe: true,
       isRead: false,
     );
@@ -206,7 +210,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     setState(() {
       _conversation = _conversation.copyWith(
         lastMessage: text,
-        timeLabel: 'Just now',
+        timeLabel: nowLabel,
         messages: [..._conversation.messages, newMsg],
       );
     });
@@ -237,228 +241,112 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       return;
     }
 
+    final nowLabel = formatChatTimestamp(DateTime.now());
     final newMsg = ChatMessage(
       id: 'img_${DateTime.now().millisecondsSinceEpoch}',
       text: text,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       isMe: true,
       isRead: false,
     );
     setState(() {
       _conversation = _conversation.copyWith(
         lastMessage: 'Sent a photo',
-        timeLabel: 'Just now',
+        timeLabel: nowLabel,
         messages: [..._conversation.messages, newMsg],
       );
     });
     _scrollToBottom();
   }
 
-  Future<void> _openProposeOfferSheet() async {
-    final listingsProvider = maybeRead<ListingsProvider>(context);
-    final activeOwned = (listingsProvider?.myListings ?? const <MyListing>[])
-        .where((l) => l.status == ListingStatus.active)
-        .map((l) => l.item)
-        .toList();
-
-    SwapItem? selectedOffer = activeOwned.isNotEmpty ? activeOwned.first : null;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Send a Swap Offer',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Pick one of your items to offer ${_conversation.handle} in exchange for ${_conversation.swapPairLabel}.',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (activeOwned.isEmpty) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF9FAFB),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
-                    ),
-                    child: const Text(
-                      'You have no active items listed yet. Create a listing first so you can propose a swap offer!',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF4B5563)),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF111827),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(sheetCtx);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const CreateListingPage(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('List an Item'),
-                    ),
-                  ),
-                ] else ...[
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 240),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: activeOwned.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (_, i) {
-                        final item = activeOwned[i];
-                        final isSelected = selectedOffer?.id == item.id;
-                        return InkWell(
-                          onTap: () =>
-                              setSheetState(() => selectedOffer = item),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? const Color(0xFFF3F4F6)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected
-                                    ? const Color(0xFF111827)
-                                    : const Color(0xFFE5E7EB),
-                                width: isSelected ? 1.4 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                SwapItemImage(
-                                  imageUrl: item.imageUrl,
-                                  width: 44,
-                                  height: 44,
-                                  fit: BoxFit.cover,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13.5,
-                                        ),
-                                      ),
-                                      Text(
-                                        item.condition,
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: Color(0xFF6B7280),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  isSelected
-                                      ? Icons.check_circle_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                  color: isSelected
-                                      ? const Color(0xFF111827)
-                                      : const Color(0xFF9CA3AF),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF111827),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: selectedOffer == null
-                          ? null
-                          : () {
-                              Navigator.pop(sheetCtx);
-                              _sendSwapProposalOffer(selectedOffer!);
-                            },
-                      child: const Text(
-                        'Send Swap Offer',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
+  ({String title, String condition}) _resolveTargetItem() {
+    final listings = maybeRead<ListingsProvider>(context);
+    final listingId = _conversation.listingId;
+    if (listingId != null && listingId.isNotEmpty) {
+      final item = listings?.findById(listingId);
+      if (item != null) {
+        return (title: item.title, condition: item.condition);
+      }
+    }
+    final active = _conversation.activeOffer;
+    final currentUid = maybeRead<AuthProvider>(context)?.currentUserId;
+    if (active != null) {
+      final isMine = active.isSentBy(currentUid);
+      return (
+        title: isMine ? active.requestingTitle : active.offeringTitle,
+        condition: isMine ? active.requestingSubtitle : active.offeringSubtitle,
+      );
+    }
+    for (final msg in _conversation.messages.reversed) {
+      final offer = msg.offer;
+      if (msg.type == MessageType.swapProposal && offer != null) {
+        final isMine = offer.isSentBy(currentUid);
+        return (
+          title: isMine ? offer.requestingTitle : offer.offeringTitle,
+          condition:
+              isMine ? offer.requestingSubtitle : offer.offeringSubtitle,
+        );
+      }
+    }
+    final parts = _conversation.swapPairLabel.split('⇄');
+    final fallbackTitle = parts.last.trim();
+    return (
+      title: fallbackTitle.isEmpty ? 'Listed Item' : fallbackTitle,
+      condition: 'Listed Condition',
     );
   }
 
-  Future<void> _sendSwapProposalOffer(SwapItem offeredItem) async {
+  Future<void> _openProposeOfferSheet() async {
+    final listingsProvider = maybeRead<ListingsProvider>(context);
+    final allOwned = listingsProvider?.myListings ?? const <MyListing>[];
+    final approvedOwned = allOwned
+        .where(
+          (l) =>
+              l.status == ListingStatus.active &&
+              l.moderationStatus == 'approved',
+        )
+        .map((l) => l.item)
+        .toList();
+    final pendingCount =
+        allOwned.where((l) => l.moderationStatus == 'pending').length;
+    final target = _resolveTargetItem();
+
+    final sheetPalette = context.swapColors;
+    final result = await showModalBottomSheet<({SwapItem item, String cashTopUp})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: sheetPalette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _ChatOfferSheet(
+        otherHandle: _conversation.handle,
+        swapPairLabel: target.title,
+        activeOwned: approvedOwned,
+        pendingCount: pendingCount,
+        onCreateListing: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CreateListingPage()),
+          );
+        },
+      ),
+    );
+    if (!mounted || result == null) return;
+    _sendSwapProposalOffer(result.item, cashTopUp: result.cashTopUp);
+  }
+
+  Future<void> _sendSwapProposalOffer(
+    SwapItem offeredItem, {
+    String? cashTopUp,
+  }) async {
     final auth = maybeRead<AuthProvider>(context);
     final chatProvider = maybeRead<ChatProvider>(context);
     final pushService = maybeRead<PushNotificationService>(context);
-    final targetTitle =
-        _conversation.activeOffer?.requestingTitle ?? _conversation.swapPairLabel;
-    final targetCond =
-        _conversation.activeOffer?.requestingSubtitle ?? 'Listed Condition';
+    final target = _resolveTargetItem();
+    final targetTitle = target.title;
+    final targetCond = target.condition;
+    final cleanCash = cashTopUp?.trim() ?? '';
 
     final offer = SwapOffer(
       id: 'offer_${DateTime.now().millisecondsSinceEpoch}',
@@ -468,9 +356,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       offeringSubtitle: offeredItem.condition,
       requestingTitle: targetTitle,
       requestingSubtitle: targetCond,
-      cashOffsetText: offeredItem.cashOffsetAllowed
-          ? 'Cash offset open for trade balance'
-          : null,
+      cashOffsetText: cleanCash.isNotEmpty
+          ? '+ $cleanCash EGP cash top-up'
+          : (offeredItem.cashOffsetAllowed
+              ? 'Cash offset open for trade balance'
+              : null),
     );
 
     final proposalText =
@@ -489,10 +379,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       return;
     }
 
+    final nowLabel = formatChatTimestamp(DateTime.now());
     final proposalMsg = ChatMessage(
       id: 'prop_${DateTime.now().millisecondsSinceEpoch}',
       text: proposalText,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       isMe: true,
       offer: offer,
       type: MessageType.swapProposal,
@@ -504,7 +395,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         statusBadge: 'Offer Pending',
         swapPairLabel: '${offer.offeringTitle} ⇄ $targetTitle',
         lastMessage: proposalText,
-        timeLabel: 'Just now',
+        timeLabel: nowLabel,
         isPendingOffer: true,
         messages: [..._conversation.messages, proposalMsg],
       );
@@ -554,10 +445,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       SwapOfferStatus.pending => 'Updated the swap proposal offer.',
     };
 
+    final nowLabel = formatChatTimestamp(DateTime.now());
     final sysMsg = ChatMessage(
       id: 'sys_${DateTime.now().millisecondsSinceEpoch}',
       text: statusLabel,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       isMe: true,
     );
 
@@ -573,69 +465,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         isPendingOffer: false,
         isCompleted: status == SwapOfferStatus.accepted,
         lastMessage: statusLabel,
-        timeLabel: 'Just now',
+        timeLabel: nowLabel,
         messages: [...updatedMessages, sysMsg],
       );
     });
     _scrollToBottom();
   }
 
-  void _showManageOfferSheet() {
-    final activeOffer = _conversation.activeOffer;
-    if (activeOffer == null) return;
-    final currentUid = maybeRead<AuthProvider>(context)?.currentUserId;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Swap Offer Details',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              _SwapOfferCard(
-                offer: activeOffer,
-                currentUserId: currentUid,
-                onAccept: () {
-                  Navigator.pop(sheetContext);
-                  _updateOfferStatus(SwapOfferStatus.accepted);
-                },
-                onDecline: () {
-                  Navigator.pop(sheetContext);
-                  _updateOfferStatus(SwapOfferStatus.declined);
-                },
-                onWithdraw: () {
-                  Navigator.pop(sheetContext);
-                  _updateOfferStatus(SwapOfferStatus.withdrawn);
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   void _scrollToBottom({bool immediate = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      final maxExtent = _scrollController.position.maxScrollExtent;
-      if (maxExtent <= 0) return;
+      if (_scrollController.offset <= 0) return;
       if (immediate) {
-        _scrollController.jumpTo(maxExtent);
+        _scrollController.jumpTo(0);
       } else {
         _scrollController.animateTo(
-          maxExtent,
+          0,
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
         );
@@ -645,6 +490,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final liveConv = maybeWatch<ChatProvider>(context)?.findById(_conversation.id);
     if (liveConv != null) {
       _conversation = liveConv;
@@ -667,10 +513,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: isBlocked ? const Color(0xFFE5E7EB) : Colors.white,
+        backgroundColor: isBlocked ? c.fill : c.background,
         appBar: AppBar(
-          backgroundColor: isBlocked ? const Color(0xFFF3F4F6) : Colors.white,
-          foregroundColor: const Color(0xFF111827),
+          backgroundColor: isBlocked ? c.surfaceAlt : c.surface,
+          foregroundColor: c.ink,
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
@@ -697,17 +543,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: isBlocked ? SwapColors.muted : SwapColors.ink,
+                        color: isBlocked ? c.muted : c.ink,
                       ),
                     ),
-                    Text(
-                      isBlocked ? 'Blocked' : _conversation.swapPairLabel,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF6B7280),
+                    if (isBlocked)
+                      Text(
+                        'Blocked',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: c.muted,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -719,7 +566,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 tooltip: 'Propose Swap Offer',
                 onPressed: _openProposeOfferSheet,
                 style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFFF3F4F6),
+                  backgroundColor: c.fill,
+                  foregroundColor: c.ink,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -729,10 +577,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             PopupMenuButton<String>(
               tooltip: 'Chat options',
               icon: const Icon(Icons.more_vert_rounded),
-              color: Colors.white,
+              color: c.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: SwapColors.border),
+                side: BorderSide(color: c.border),
               ),
               onSelected: (value) {
                 if (value == 'report') {
@@ -742,44 +590,44 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 }
               },
               itemBuilder: (context) => [
-                const PopupMenuItem<String>(
+                PopupMenuItem<String>(
                   value: 'report',
                   child: Row(
                     children: [
                       Icon(
                         Icons.flag_outlined,
                         size: 18,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
-                      SizedBox(width: 10),
+                      const SizedBox(width: 10),
                       Text(
                         'Report Messages',
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: SwapColors.ink,
+                          color: c.ink,
                         ),
                       ),
                     ],
                   ),
                 ),
                 if (!isBlocked)
-                  const PopupMenuItem<String>(
+                  PopupMenuItem<String>(
                     value: 'block',
                     child: Row(
                       children: [
                         Icon(
                           Icons.block_rounded,
                           size: 18,
-                          color: SwapColors.danger,
+                          color: c.danger,
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Text(
                           'Block',
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
-                            color: SwapColors.danger,
+                            color: c.danger,
                           ),
                         ),
                       ],
@@ -811,22 +659,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           ),
                     child: Column(
                       children: [
-                        if (_conversation.activeOffer != null)
-                          _PinnedOfferBar(
-                            offer: _conversation.activeOffer!,
-                            currentUserId: currentUid,
-                            onManageOffer: _showManageOfferSheet,
-                          ),
                         Expanded(
                           child: ListView.builder(
                             controller: _scrollController,
+                            reverse: true,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 10,
                             ),
                             itemCount: _conversation.messages.length + 1,
                             itemBuilder: (context, index) {
-                              if (index == 0) {
+                              if (index == _conversation.messages.length) {
                                 return Padding(
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 10),
@@ -837,22 +680,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                         vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFF3F4F6),
+                                        color: c.fill,
                                         borderRadius:
                                             BorderRadius.circular(999),
                                       ),
-                                      child: const Text(
+                                      child: Text(
                                         'Today',
                                         style: TextStyle(
                                           fontSize: 11,
-                                          color: Color(0xFF6B7280),
+                                          color: c.muted,
                                         ),
                                       ),
                                     ),
                                   ),
                                 );
                               }
-                              final msg = _conversation.messages[index - 1];
+                              final msgIndex =
+                                  _conversation.messages.length - 1 - index;
+                              final msg = _conversation.messages[msgIndex];
                               return _MessageRow(
                                 message: msg,
                                 currentUserId: currentUid,
@@ -881,36 +726,36 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               ),
             ),
             if (isBlocked)
-              _buildBlockedBar()
+              _buildBlockedBar(c)
             else if (_isReportingMode)
-              _buildReportSelectionBar()
+              _buildReportSelectionBar(c)
             else
-              _buildInputBar(),
+              _buildInputBar(c),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildBlockedBar() {
+  Widget _buildBlockedBar(SwapPalette c) {
     return SafeArea(
       top: false,
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        decoration: const BoxDecoration(
-          color: Color(0xFFF3F4F6),
-          border: Border(top: BorderSide(color: SwapColors.border)),
+        decoration: BoxDecoration(
+          color: c.surfaceAlt,
+          border: Border(top: BorderSide(color: c.border)),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               Icons.block_rounded,
               size: 18,
-              color: SwapColors.muted,
+              color: c.muted,
             ),
-            SizedBox(width: 10),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'You have blocked that person. To unblock, go to Settings > Blocked Accounts.',
@@ -918,7 +763,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: SwapColors.inkSoft,
+                  color: c.inkSoft,
                   height: 1.35,
                 ),
               ),
@@ -929,15 +774,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  Widget _buildReportSelectionBar() {
+  Widget _buildReportSelectionBar(SwapPalette c) {
     final count = _selectedMessageIds.length;
     return SafeArea(
       top: false,
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: SwapColors.border)),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(top: BorderSide(color: c.border)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -946,10 +791,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               count == 0
                   ? 'Select messages from ${_conversation.handle} to report'
                   : '$count ${count == 1 ? 'message' : 'messages'} selected',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: SwapColors.muted,
+                color: c.muted,
               ),
             ),
             const SizedBox(height: 10),
@@ -961,8 +806,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     child: OutlinedButton(
                       onPressed: _exitReportMode,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: SwapColors.ink,
-                        side: const BorderSide(color: SwapColors.border),
+                        foregroundColor: c.ink,
+                        side: BorderSide(color: c.border),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -982,8 +827,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       onPressed:
                           count > 0 ? _submitSelectedMessageReport : null,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: SwapColors.danger,
-                        disabledBackgroundColor: SwapColors.border,
+                        backgroundColor: c.danger,
+                        disabledBackgroundColor: c.border,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -1005,27 +850,27 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  Widget _buildInputBar() {
+  Widget _buildInputBar(SwapPalette c) {
     return SafeArea(
       top: false,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(top: BorderSide(color: c.border)),
         ),
         child: Row(
           children: [
             IconButton(
               tooltip: 'Propose Swap Offer',
-              icon: const Icon(Icons.add, color: Color(0xFF111827)),
+              icon: Icon(Icons.add, color: c.ink),
               onPressed: _openProposeOfferSheet,
             ),
             IconButton(
               tooltip: 'Attach Photo',
-              icon: const Icon(
+              icon: Icon(
                 Icons.photo_camera_outlined,
-                color: Color(0xFF111827),
+                color: c.ink,
               ),
               onPressed: _attachAndSendPhoto,
             ),
@@ -1034,14 +879,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 controller: _messageController,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _sendMessage(),
+                style: TextStyle(fontSize: 14, color: c.ink),
                 decoration: InputDecoration(
                   hintText: 'Message ${_conversation.handle}...',
-                  hintStyle: const TextStyle(
+                  hintStyle: TextStyle(
                     fontSize: 13.5,
-                    color: Color(0xFF9CA3AF),
+                    color: c.subtle,
                   ),
                   filled: true,
-                  fillColor: const Color(0xFFF3F4F6),
+                  fillColor: c.fill,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 10,
@@ -1056,145 +902,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             const SizedBox(width: 8),
             CircleAvatar(
               radius: 20,
-              backgroundColor: const Color(0xFF111827),
+              backgroundColor: c.ink,
               child: IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.arrow_upward,
                   size: 18,
-                  color: Colors.white,
+                  color: c.onInk,
                 ),
                 onPressed: _sendMessage,
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PinnedOfferBar extends StatelessWidget {
-  final SwapOffer offer;
-  final String? currentUserId;
-  final VoidCallback onManageOffer;
-
-  const _PinnedOfferBar({
-    required this.offer,
-    this.currentUserId,
-    required this.onManageOffer,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sentByMe = offer.isSentBy(currentUserId);
-    final statusLabel = switch (offer.status) {
-      SwapOfferStatus.pending =>
-        sentByMe ? 'Waiting for response' : 'Offer received · Tap to respond',
-      SwapOfferStatus.accepted => 'Swap Accepted',
-      SwapOfferStatus.declined => 'Offer Declined',
-      SwapOfferStatus.withdrawn => 'Offer Withdrawn',
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF9FAFB),
-        border: Border(bottom: BorderSide(color: Color(0xFFE5E7EB))),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sentByMe ? 'YOU OFFER' : 'OFFERED ITEM',
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF6B7280),
-                      ),
-                    ),
-                    Text(
-                      offer.offeringTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(Icons.swap_horiz, size: 20),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'THEIR ITEM',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF6B7280),
-                      ),
-                    ),
-                    Text(
-                      offer.requestingTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.circle, size: 7, color: Color(0xFF111827)),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  statusLabel,
-                  style: const TextStyle(fontSize: 12),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ElevatedButton(
-                onPressed: onManageOffer,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF111827),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: Text(
-                  sentByMe ? 'View Offer →' : 'Respond →',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -1223,28 +942,9 @@ class _MessageRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     if (message.type == MessageType.escrowNotice) {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF3F4F6),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.verified_user_outlined, size: 18),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message.text,
-                style: const TextStyle(fontSize: 12, height: 1.4),
-              ),
-            ),
-          ],
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     if (message.type == MessageType.swapProposal && message.offer != null) {
@@ -1267,7 +967,8 @@ class _MessageRow extends StatelessWidget {
                 Checkbox(
                   value: isSelected,
                   onChanged: (_) => onToggleSelect(),
-                  activeColor: SwapColors.ink,
+                  activeColor: c.ink,
+                  checkColor: c.onInk,
                 ),
                 Expanded(child: card),
               ],
@@ -1302,10 +1003,10 @@ class _MessageRow extends StatelessWidget {
                 ? const EdgeInsets.all(6)
                 : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: isMe ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
+              color: isMe ? c.ink : c.fill,
               borderRadius: BorderRadius.circular(14),
               border: isSelected
-                  ? Border.all(color: SwapColors.ink, width: 1.4)
+                  ? Border.all(color: c.ink, width: 1.4)
                   : null,
             ),
             child: isPhotoMessage
@@ -1322,7 +1023,7 @@ class _MessageRow extends StatelessWidget {
                     message.text,
                     style: TextStyle(
                       fontSize: 13.5,
-                      color: isMe ? Colors.white : const Color(0xFF111827),
+                      color: isMe ? c.onInk : c.ink,
                     ),
                   ),
           ),
@@ -1330,7 +1031,7 @@ class _MessageRow extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               message.timeLabel,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+              style: TextStyle(fontSize: 11, color: c.subtle),
             ),
           ],
         ],
@@ -1355,7 +1056,8 @@ class _MessageRow extends StatelessWidget {
             Checkbox(
               value: isSelected,
               onChanged: (_) => onToggleSelect(),
-              activeColor: SwapColors.ink,
+              activeColor: c.ink,
+              checkColor: c.onInk,
             ),
             Flexible(child: bubbleColumn),
           ],
@@ -1382,6 +1084,7 @@ class _SwapOfferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final badgeText = switch (offer.status) {
       SwapOfferStatus.pending => 'PENDING',
       SwapOfferStatus.accepted => 'ACCEPTED',
@@ -1394,38 +1097,40 @@ class _SwapOfferCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: c.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFD1D5DB)),
+        border: Border.all(color: c.borderStrong),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.swap_horiz, size: 18),
+              Icon(Icons.swap_horiz, size: 18, color: c.ink),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'SWAP PROPOSAL OFFER',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.6,
+                    color: c.ink,
                   ),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF3F4F6),
+                  color: c.fill,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   badgeText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
+                    color: c.ink,
                   ),
                 ),
               ),
@@ -1434,13 +1139,17 @@ class _SwapOfferCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             '${offer.offeringTitle} (${offer.offeringSubtitle})  →  ${offer.requestingTitle} (${offer.requestingSubtitle})',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: c.ink,
+            ),
           ),
           if (offer.cashOffsetText != null) ...[
             const SizedBox(height: 6),
             Text(
               offer.cashOffsetText!,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+              style: TextStyle(fontSize: 12, color: c.inkSoft),
             ),
           ],
           if (canRespond) ...[
@@ -1450,6 +1159,10 @@ class _SwapOfferCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: onDecline,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: c.ink,
+                      side: BorderSide(color: c.border),
+                    ),
                     child: const Text('Decline'),
                   ),
                 ),
@@ -1458,8 +1171,8 @@ class _SwapOfferCard extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: onAccept,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF111827),
-                      foregroundColor: Colors.white,
+                      backgroundColor: c.ink,
+                      foregroundColor: c.onInk,
                     ),
                     child: const Text('Accept Swap'),
                   ),
@@ -1470,21 +1183,257 @@ class _SwapOfferCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Waiting for the other trader to accept or decline.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                    style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                 ),
                 TextButton(
                   onPressed: onWithdraw,
-                  style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+                  style: TextButton.styleFrom(foregroundColor: c.danger),
                   child: const Text('Withdraw'),
                 ),
               ],
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ChatOfferSheet extends StatefulWidget {
+  final String otherHandle;
+  final String swapPairLabel;
+  final List<SwapItem> activeOwned;
+  final int pendingCount;
+  final VoidCallback onCreateListing;
+
+  const _ChatOfferSheet({
+    required this.otherHandle,
+    required this.swapPairLabel,
+    required this.activeOwned,
+    this.pendingCount = 0,
+    required this.onCreateListing,
+  });
+
+  @override
+  State<_ChatOfferSheet> createState() => _ChatOfferSheetState();
+}
+
+class _ChatOfferSheetState extends State<_ChatOfferSheet> {
+  final _cashController = TextEditingController();
+  late SwapItem? _selectedOffer =
+      widget.activeOwned.isNotEmpty ? widget.activeOwned.first : null;
+
+  @override
+  void dispose() {
+    _cashController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.swapColors;
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Send a Swap Offer',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: c.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Pick one of your items to offer ${widget.otherHandle} in exchange for ${widget.swapPairLabel}.',
+              style: TextStyle(
+                fontSize: 13,
+                color: c.muted,
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (widget.activeOwned.isEmpty) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.border),
+                ),
+                child: Text(
+                  widget.pendingCount > 0
+                      ? 'You have ${widget.pendingCount} listing(s) waiting for admin approval. Pending listings cannot be offered until approved.'
+                      : 'You have no approved items listed yet. Create a listing and wait for admin approval before proposing a swap offer.',
+                  style: TextStyle(fontSize: 13, color: c.inkSoft),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: c.ink,
+                    foregroundColor: c.onInk,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onCreateListing();
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('List an Item'),
+                ),
+              ),
+            ] else ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: widget.activeOwned.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final item = widget.activeOwned[i];
+                    final isSelected = _selectedOffer?.id == item.id;
+                    return InkWell(
+                      onTap: () => setState(() => _selectedOffer = item),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isSelected ? c.fill : c.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? c.ink : c.border,
+                            width: isSelected ? 1.4 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            SwapItemImage(
+                              imageUrl: item.imageUrl,
+                              width: 44,
+                              height: 44,
+                              fit: BoxFit.cover,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                  Text(
+                                    item.condition,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: c.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              isSelected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              color: isSelected ? c.ink : c.subtle,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _cashController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: TextStyle(fontSize: 14, color: c.ink),
+                decoration: InputDecoration(
+                  labelText: 'Cash top-up (optional)',
+                  hintText: 'Amount to add if trading up',
+                  prefixText: 'EGP ',
+                  filled: true,
+                  fillColor: c.surfaceAlt,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: c.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: c.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: c.ink,
+                    foregroundColor: c.onInk,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _selectedOffer == null
+                      ? null
+                      : () {
+                          FocusScope.of(context).unfocus();
+                          Navigator.pop(context, (
+                            item: _selectedOffer!,
+                            cashTopUp: _cashController.text.trim(),
+                          ));
+                        },
+                  child: const Text(
+                    'Send Swap Offer',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

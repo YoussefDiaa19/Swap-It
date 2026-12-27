@@ -27,6 +27,7 @@ class SavedDraftsPage extends StatelessWidget {
     DraftsProvider provider,
     ListingDraft draft,
   ) async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -41,7 +42,7 @@ class SavedDraftsPage extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: const Text('Delete'),
           ),
         ],
@@ -60,13 +61,14 @@ class SavedDraftsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final provider = maybeWatch<DraftsProvider>(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: SwapColors.ink,
+        backgroundColor: c.background,
+        foregroundColor: c.ink,
         elevation: 0,
         title: const Text('Saved Drafts'),
         actions: [
@@ -80,11 +82,11 @@ class SavedDraftsPage extends StatelessWidget {
       body: provider == null
           ? const Center(child: Text('Drafts unavailable'))
           : provider.isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(color: SwapColors.ink),
+              ? Center(
+                  child: CircularProgressIndicator(color: c.ink),
                 )
               : provider.drafts.isEmpty
-                  ? _buildEmptyState(context)
+                  ? _buildEmptyState(context, c)
                   : ListView.separated(
                       padding: const EdgeInsets.all(16),
                       itemCount: provider.drafts.length,
@@ -100,9 +102,9 @@ class SavedDraftsPage extends StatelessWidget {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: c.surface,
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: SwapColors.border),
+                              border: Border.all(color: c.border),
                             ),
                             child: Row(
                               children: [
@@ -124,10 +126,10 @@ class SavedDraftsPage extends StatelessWidget {
                                             : draft.title,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w700,
-                                          color: SwapColors.ink,
+                                          color: c.ink,
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -141,9 +143,9 @@ class SavedDraftsPage extends StatelessWidget {
                                               draft.condition.isEmpty)
                                             'Tap to edit draft',
                                         ].join(' · '),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
-                                          color: SwapColors.muted,
+                                          color: c.muted,
                                         ),
                                       ),
                                     ],
@@ -151,20 +153,20 @@ class SavedDraftsPage extends StatelessWidget {
                                 ),
                                 IconButton(
                                   tooltip: 'Edit Draft',
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.edit_outlined,
                                     size: 20,
-                                    color: SwapColors.inkSoft,
+                                    color: c.inkSoft,
                                   ),
                                   onPressed: () =>
                                       _openCreateOrEdit(context, draft: draft),
                                 ),
                                 IconButton(
                                   tooltip: 'Delete Draft',
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.delete_outline_rounded,
                                     size: 20,
-                                    color: SwapColors.danger,
+                                    color: c.danger,
                                   ),
                                   onPressed: () =>
                                       _confirmDelete(context, provider, draft),
@@ -178,43 +180,43 @@ class SavedDraftsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, SwapPalette c) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 32,
-              backgroundColor: SwapColors.fill,
+              backgroundColor: c.fill,
               child: Icon(
                 Icons.inventory_2_outlined,
                 size: 28,
-                color: SwapColors.muted,
+                color: c.muted,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No saved drafts yet',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Save a listing draft locally in SQLite to finish and publish later.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: SwapColors.muted),
+              style: TextStyle(fontSize: 13, color: c.muted),
             ),
             const SizedBox(height: 18),
             ElevatedButton.icon(
               onPressed: () => _openCreateOrEdit(context),
               style: ElevatedButton.styleFrom(
-                backgroundColor: SwapColors.ink,
-                foregroundColor: Colors.white,
+                backgroundColor: c.ink,
+                foregroundColor: c.onInk,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),

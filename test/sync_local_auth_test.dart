@@ -6,16 +6,19 @@ import 'package:swap_it/core/state/auth_provider.dart';
 import 'package:swap_it/core/state/chat_provider.dart';
 import 'package:swap_it/core/state/drafts_provider.dart';
 import 'package:swap_it/core/state/listings_provider.dart';
+import 'package:swap_it/core/state/settings_provider.dart';
 import 'package:swap_it/core/theme/app_theme.dart';
 import 'package:swap_it/features/auth/forgot_password_page.dart';
 import 'package:swap_it/features/auth/sign_in_page.dart';
 import 'package:swap_it/features/chat/chat_page.dart';
 import 'package:swap_it/features/chat/models/chat_models.dart';
+import 'package:swap_it/features/chat/screens/chat_room_screen.dart';
 import 'package:swap_it/features/home/models/mock_swap_items.dart';
 import 'package:swap_it/features/home/models/swap_item.dart';
 import 'package:swap_it/features/profile/location_setup_page.dart';
 import 'package:swap_it/features/profile/models/my_listing.dart';
 import 'package:swap_it/features/profile/saved_drafts_page.dart';
+import 'package:swap_it/features/profile/settings_page.dart';
 import 'package:swap_it/main.dart';
 
 void _usePhoneSize(WidgetTester tester) {
@@ -321,5 +324,143 @@ void main() {
     }
     expect(chats.unreadChatsCount, 0);
     expect(chats.totalUnreadMessages, 0);
+  });
+
+  test('Swap proposal preserves optional cash top-up and updates completed count',
+      () async {
+    final chats = ChatProvider(seedWithMockData: false);
+    final conv = await chats.startOrOpenSwapChat(
+      mockSwapItems.first,
+      offeredItem: mockSwapItems[1],
+      cashTopUp: '500',
+    );
+    expect(conv, isNotNull);
+    expect(conv!.activeOffer?.cashOffsetText, '+ 500 EGP cash top-up');
+    expect(chats.completedSwapsCount, 0);
+
+    await chats.respondToOffer(
+      conversation: conv,
+      status: SwapOfferStatus.accepted,
+    );
+    expect(chats.completedSwapsCount, 1);
+  });
+
+  testWidgets(
+      'ChatRoomScreen Send Swap Offer with cash top-up closes sheet cleanly',
+      (tester) async {
+    _usePhoneSize(tester);
+    final auth = AuthProvider();
+    final listings = ListingsProvider(seedWithMockData: true);
+    final chats = ChatProvider(seedWithMockData: true);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider.value(value: listings),
+          ChangeNotifierProvider.value(value: chats),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChatRoomScreen(
+                        conversation: chats.conversations.first,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Cash top-up (optional)'), '500');
+    await tester.pump();
+
+    await tester.tap(find.text('Send Swap Offer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    expect(find.text('+ 500 EGP cash top-up'), findsWidgets);
+
+    // Verify withdraw + re-propose keeps target item clean without chaining ⇄
+    await tester.tap(find.text('Withdraw').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send Swap Offer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('⇄'), findsNothing);
+
+    // Pending listings are excluded from the swap offer picker until approved
+    listings.restoreMyListing(
+      MyListing(
+        item: mockSwapItems.first.copyWith(title: 'Pending Only Camera'),
+        status: ListingStatus.active,
+        moderationStatus: 'pending',
+        addedAt: DateTime.now(),
+      ),
+      0,
+    );
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending Only Camera'), findsNothing);
+  });
+
+  testWidgets('Dark mode toggle switches MaterialApp between light and dark',
+      (tester) async {
+    _usePhoneSize(tester);
+    final settings = SettingsProvider();
+    expect(settings.themeMode, ThemeMode.light);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: settings,
+        child: ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) => MaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: settings.themeMode,
+            home: const SettingsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold))).brightness,
+      Brightness.light,
+    );
+
+    await tester.tap(find.text('Dark mode'));
+    await tester.pumpAndSettle();
+
+    expect(settings.themeMode, ThemeMode.dark);
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold))).brightness,
+      Brightness.dark,
+    );
+
+    await tester.tap(find.text('Dark mode'));
+    await tester.pumpAndSettle();
+    expect(settings.themeMode, ThemeMode.light);
   });
 }

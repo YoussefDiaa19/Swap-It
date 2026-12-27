@@ -351,7 +351,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
     Navigator.pop(context, item);
   }
 
-  Widget _label(String text, {String? hint}) {
+  Widget _label(SwapPalette c, String text, {String? hint}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -360,10 +360,10 @@ class _CreateListingPageState extends State<CreateListingPage> {
         children: [
           Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF111827),
+              color: c.ink,
             ),
           ),
           if (hint != null) ...[
@@ -372,7 +372,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
               child: Text(
                 hint,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, color: Color(0xFF9CA3AF)),
+                style: TextStyle(fontSize: 11.5, color: c.subtle),
               ),
             ),
           ],
@@ -381,22 +381,23 @@ class _CreateListingPageState extends State<CreateListingPage> {
     );
   }
 
-  Widget _selectionError(String message) {
+  Widget _selectionError(SwapPalette c, String message) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Text(
         message,
-        style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+        style: TextStyle(fontSize: 12, color: c.danger),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final draftsCount = maybeWatch<DraftsProvider>(context)?.count ?? 0;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
         title: Text(
           widget.existingItem != null
@@ -414,7 +415,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
                 context,
                 MaterialPageRoute(builder: (_) => const SavedDraftsPage()),
               ),
-              style: TextButton.styleFrom(foregroundColor: SwapColors.ink),
+              style: TextButton.styleFrom(foregroundColor: c.ink),
               icon: const Icon(Icons.folder_outlined, size: 18),
               label: Text('Drafts ($draftsCount)'),
             ),
@@ -425,7 +426,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           children: [
-            _label('Photos', hint: 'Camera or Gallery · up to $_maxPhotos'),
+            _label(c, 'Photos', hint: 'Camera or Gallery · up to $_maxPhotos'),
             PhotoUploadSection(
               photoPaths: _photoPaths,
               maxPhotos: _maxPhotos,
@@ -433,7 +434,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
               onRemove: _removePhoto,
             ),
             const SizedBox(height: 22),
-            _label('Title'),
+            _label(c, 'Title'),
             TextFormField(
               controller: _titleController,
               textInputAction: TextInputAction.next,
@@ -446,7 +447,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
                       : null,
             ),
             const SizedBox(height: 22),
-            _label('Category'),
+            _label(c, 'Category'),
             ChoiceChipsField(
               options: _categories,
               selected: _category,
@@ -459,18 +460,18 @@ class _CreateListingPageState extends State<CreateListingPage> {
               }),
             ),
             if (_showSelectionErrors && _category == null)
-              _selectionError('Please choose a category'),
+              _selectionError(c, 'Please choose a category'),
             const SizedBox(height: 22),
-            _label('Condition'),
+            _label(c, 'Condition'),
             ChoiceChipsField(
               options: _conditions,
               selected: _condition,
               onSelected: (v) => setState(() => _condition = v),
             ),
             if (_showSelectionErrors && _condition == null)
-              _selectionError('Please choose a condition'),
+              _selectionError(c, 'Please choose a condition'),
             const SizedBox(height: 22),
-            _label('Item Specifications', hint: 'Brand, value & edition'),
+            _label(c, 'Item Specifications', hint: 'Brand, value & edition'),
             ItemSpecsSection(
               category: _category,
               selectedBrand: _selectedBrand,
@@ -485,7 +486,7 @@ class _CreateListingPageState extends State<CreateListingPage> {
               onYearChanged: (v) => setState(() => _selectedYearOrModel = v),
             ),
             const SizedBox(height: 22),
-            _label('Description'),
+            _label(c, 'Description'),
             TextFormField(
               controller: _descriptionController,
               maxLines: 4,
@@ -495,20 +496,24 @@ class _CreateListingPageState extends State<CreateListingPage> {
               ),
             ),
             const SizedBox(height: 10),
-            _label('Wishlist priorities', hint: 'What would you swap for?'),
+            _label(c, 'Wishlist priorities', hint: 'What would you swap for?'),
             WishlistPrioritiesSection(controllers: _priorityControllers),
             const SizedBox(height: 14),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _cashOffsetAllowed,
               onChanged: (v) => setState(() => _cashOffsetAllowed = v),
-              title: const Text(
+              title: Text(
                 'Allow cash offset',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
               ),
-              subtitle: const Text(
+              subtitle: Text(
                 'Accept a small cash top-up to balance the trade value.',
-                style: TextStyle(fontSize: 12),
+                style: TextStyle(fontSize: 12, color: c.muted),
               ),
             ),
             const SizedBox(height: 16),
@@ -517,9 +522,9 @@ class _CreateListingPageState extends State<CreateListingPage> {
       ),
       bottomNavigationBar: Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(top: BorderSide(color: c.border)),
         ),
         child: SafeArea(
           top: false,
@@ -531,8 +536,8 @@ class _CreateListingPageState extends State<CreateListingPage> {
                   child: OutlinedButton(
                     onPressed: _isSubmitting ? null : _saveDraft,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: SwapColors.ink,
-                      side: const BorderSide(color: SwapColors.border),
+                      foregroundColor: c.ink,
+                      side: BorderSide(color: c.border),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -553,16 +558,17 @@ class _CreateListingPageState extends State<CreateListingPage> {
                   height: 50,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF111827),
+                      backgroundColor: c.ink,
+                      foregroundColor: c.onInk,
                     ),
                     onPressed: _isSubmitting ? null : _submit,
                     child: _isSubmitting
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: c.onInk,
                             ),
                           )
                         : Text(

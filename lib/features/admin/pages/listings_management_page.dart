@@ -169,7 +169,9 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
                   ? 'Your listing "${listing.title}" is now live on SwapIt!'
                   : 'Your listing "${listing.title}" was not approved by moderation.',
             });
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('Listing moderation notification skipped: $e');
+          }
         }
 
         await listingsProvider?.refreshFromSupabase();
@@ -246,22 +248,23 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final visible = _visibleListings;
     final pendingCount =
         _listings.where((l) => l.status == _ListingStatus.pending).length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
+      backgroundColor: c.surfaceAlt,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.surface,
         automaticallyImplyLeading: false,
         centerTitle: false,
         titleSpacing: 20,
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.swap_horiz_rounded, color: SwapColors.ink),
-            SizedBox(width: 14),
-            Text('SwapIt Admin'),
+            Icon(Icons.swap_horiz_rounded, color: c.ink),
+            const SizedBox(width: 14),
+            const Text('SwapIt Admin'),
           ],
         ),
         actions: [
@@ -280,13 +283,13 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Listings Management',
                     style: TextStyle(
                       fontSize: 23,
                       fontWeight: FontWeight.w800,
-                      color: SwapColors.ink,
+                      color: c.ink,
                       letterSpacing: -0.6,
                     ),
                   ),
@@ -295,8 +298,8 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
                 if (pendingCount > 0) ...[
                   _Pill(
                     text: '$pendingCount Pending',
-                    background: SwapColors.warning.withValues(alpha: 0.14),
-                    foreground: const Color(0xFF92400E),
+                    background: c.warningFill,
+                    foreground: c.warning,
                   ),
                   const SizedBox(width: 6),
                 ],
@@ -304,23 +307,23 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Tap any listing to view full product details and moderate',
-              style: TextStyle(fontSize: 13.5, color: SwapColors.muted),
+              style: TextStyle(fontSize: 13.5, color: c.muted),
             ),
             const SizedBox(height: 16),
-            _buildFilters(),
+            _buildFilters(c),
             const SizedBox(height: 16),
             if (visible.isEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-                decoration: _cardDecoration(),
+                decoration: _cardDecoration(c),
                 child: Column(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.inventory_2_outlined,
                       size: 36,
-                      color: SwapColors.subtle,
+                      color: c.subtle,
                     ),
                     const SizedBox(height: 10),
                     Text(
@@ -328,10 +331,10 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
                           ? 'No listings submitted yet.'
                           : 'No listings match the current filters.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: SwapColors.inkSoft,
+                        color: c.inkSoft,
                       ),
                     ),
                   ],
@@ -349,25 +352,25 @@ class _ListingsManagementPageState extends State<ListingsManagementPage> {
     );
   }
 
-  Widget _buildFilters() {
+  Widget _buildFilters(SwapPalette c) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: Column(
         children: [
           TextField(
             onChanged: (value) => setState(() => _query = value),
+            style: TextStyle(fontSize: 14, color: c.ink),
             decoration: InputDecoration(
               hintText: 'Search by title, owner or ID...',
-              hintStyle:
-                  const TextStyle(fontSize: 13.5, color: SwapColors.subtle),
-              prefixIcon: const Icon(
+              hintStyle: TextStyle(fontSize: 13.5, color: c.subtle),
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 20,
-                color: SwapColors.muted,
+                color: c.muted,
               ),
               filled: true,
-              fillColor: SwapColors.fill,
+              fillColor: c.fill,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
               border: OutlineInputBorder(
@@ -419,10 +422,11 @@ class _ListingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final item = listing.item;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
@@ -451,10 +455,10 @@ class _ListingCard extends StatelessWidget {
                             item.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: SwapColors.ink,
+                              color: c.ink,
                             ),
                           ),
                         ),
@@ -468,9 +472,9 @@ class _ListingCard extends StatelessWidget {
                       '${item.estimatedValue != '-' ? ' · ${item.estimatedValue}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -481,17 +485,17 @@ class _ListingCard extends StatelessWidget {
                             'By ${item.ownerName} (${item.ownerUsername})',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: SwapColors.inkSoft,
+                              color: c.inkSoft,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.chevron_right_rounded,
                           size: 18,
-                          color: SwapColors.subtle,
+                          color: c.subtle,
                         ),
                       ],
                     ),
@@ -536,6 +540,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
   }
 
   Future<void> _confirmDelete() async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -550,7 +555,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: const Text('Delete'),
           ),
         ],
@@ -565,6 +570,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
   }
 
   Future<void> _openEditSheet() async {
+    final sheetPalette = context.swapColors;
     final item = widget.listing.item;
     final titleCtrl = TextEditingController(text: item.title);
     final brandCtrl = TextEditingController(text: item.brand);
@@ -575,52 +581,59 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: sheetPalette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.viewInsetsOf(ctx).bottom,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Edit Listing Details',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 14),
-              _EditField(label: 'Title', controller: titleCtrl),
-              const SizedBox(height: 10),
-              _EditField(label: 'Brand', controller: brandCtrl),
-              const SizedBox(height: 10),
-              _EditField(label: 'Estimated Value', controller: valueCtrl),
-              const SizedBox(height: 10),
-              _EditField(label: 'Year / Model', controller: yearCtrl),
-              const SizedBox(height: 10),
-              _EditField(label: 'Description', controller: descCtrl, maxLines: 3),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: SwapColors.ink,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Save Changes'),
-                ),
-              ),
-            ],
+      builder: (ctx) {
+        final sc = ctx.swapColors;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            20 + MediaQuery.viewInsetsOf(ctx).bottom,
           ),
-        ),
-      ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit Listing Details',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: sc.ink,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _EditField(label: 'Title', controller: titleCtrl),
+                const SizedBox(height: 10),
+                _EditField(label: 'Brand', controller: brandCtrl),
+                const SizedBox(height: 10),
+                _EditField(label: 'Estimated Value', controller: valueCtrl),
+                const SizedBox(height: 10),
+                _EditField(label: 'Year / Model', controller: yearCtrl),
+                const SizedBox(height: 10),
+                _EditField(label: 'Description', controller: descCtrl, maxLines: 3),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: sc.ink,
+                      foregroundColor: sc.onInk,
+                    ),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Save Changes'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
 
     if (saved == true && mounted) {
@@ -648,6 +661,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final item = widget.listing.item;
     final status = widget.listing.status;
     final photos = item.additionalImages.isNotEmpty
@@ -655,9 +669,9 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
         : [if (item.imageUrl.isNotEmpty) item.imageUrl];
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.background,
         title: const Text('Listing Review'),
         actions: [
           IconButton(
@@ -667,7 +681,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
           ),
           IconButton(
             tooltip: 'Delete Listing',
-            icon: const Icon(Icons.delete_outline_rounded, color: SwapColors.danger),
+            icon: Icon(Icons.delete_outline_rounded, color: c.danger),
             onPressed: _busy ? null : _confirmDelete,
           ),
         ],
@@ -681,6 +695,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
             decoration: BoxDecoration(
               color: const Color(0xFF18181B),
               borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: c.border, width: 0.6),
             ),
             child: Stack(
               children: [
@@ -719,15 +734,15 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
+                        color: c.surface.withValues(alpha: 0.92),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         item.featureBadge!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF111827),
+                          color: c.ink,
                         ),
                       ),
                     ),
@@ -763,10 +778,10 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
           // Title & condition
           Text(
             item.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 21,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 8),
@@ -785,31 +800,31 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
           ),
           const SizedBox(height: 18),
 
-          const Text(
+          Text(
             'Description',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             item.description.isEmpty ? 'No description provided.' : item.description,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
-              color: SwapColors.inkSoft,
+              color: c.inkSoft,
               height: 1.5,
             ),
           ),
           const SizedBox(height: 18),
 
-          const Text(
+          Text(
             'Looking to Swap For',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 8),
@@ -818,7 +833,7 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
               item.wishlistSummary.isEmpty
                   ? 'Open to swap offers'
                   : item.wishlistSummary,
-              style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+              style: TextStyle(fontSize: 13, color: c.muted),
             )
           else
             for (final p in item.priorities)
@@ -826,14 +841,15 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
                 margin: const EdgeInsets.only(bottom: 6),
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: SwapColors.fill,
+                  color: c.fill,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${p.rank}. ${p.title}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                    color: c.ink,
                   ),
                 ),
               ),
@@ -843,9 +859,9 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: SwapColors.fill,
+              color: c.fill,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: SwapColors.border),
+              border: Border.all(color: c.border),
             ),
             child: Row(
               children: [
@@ -857,16 +873,17 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
                     children: [
                       Text(
                         item.ownerName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
+                          color: c.ink,
                         ),
                       ),
                       Text(
                         item.ownerUsername,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: SwapColors.muted,
+                          color: c.muted,
                         ),
                       ),
                     ],
@@ -874,10 +891,10 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
                 ),
                 Text(
                   item.cashOffsetAllowed ? 'Cash offset OK' : 'No cash offset',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.inkSoft,
+                    color: c.inkSoft,
                   ),
                 ),
               ],
@@ -887,9 +904,9 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
       ),
       bottomNavigationBar: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: SwapColors.border)),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(top: BorderSide(color: c.border)),
         ),
         child: SafeArea(
           top: false,
@@ -900,8 +917,8 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
                 Expanded(
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: SwapColors.danger,
-                      side: const BorderSide(color: SwapColors.border),
+                      foregroundColor: c.danger,
+                      side: BorderSide(color: c.border),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -922,8 +939,8 @@ class _AdminListingDetailPageState extends State<_AdminListingDetailPage> {
                 Expanded(
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: SwapColors.ink,
-                      foregroundColor: Colors.white,
+                      backgroundColor: c.ink,
+                      foregroundColor: c.onInk,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -953,19 +970,20 @@ class _SpecChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: SwapColors.border),
+        border: Border.all(color: c.border),
       ),
       child: Text(
         '$label: $value',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: SwapColors.ink,
+          color: c.ink,
         ),
       ),
     );
@@ -985,24 +1003,26 @@ class _EditField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: SwapColors.muted,
+            color: c.muted,
           ),
         ),
         const SizedBox(height: 5),
         TextField(
           controller: controller,
           maxLines: maxLines,
+          style: TextStyle(fontSize: 14, color: c.ink),
           decoration: InputDecoration(
             filled: true,
-            fillColor: SwapColors.fill,
+            fillColor: c.fill,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
               borderSide: BorderSide.none,
@@ -1021,10 +1041,11 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final (Color bg, Color fg) = switch (status) {
-      _ListingStatus.approved => (const Color(0xFFECFDF5), const Color(0xFF047857)),
-      _ListingStatus.pending => (const Color(0xFFFEF3C7), const Color(0xFF92400E)),
-      _ListingStatus.rejected => (const Color(0xFFFEF2F2), SwapColors.danger),
+      _ListingStatus.approved => (c.successFill, c.success),
+      _ListingStatus.pending => (c.warningFill, c.warning),
+      _ListingStatus.rejected => (c.dangerFill, c.danger),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1053,19 +1074,20 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: background ?? Colors.white,
+        color: background ?? c.surface,
         borderRadius: BorderRadius.circular(999),
-        border: background == null ? Border.all(color: SwapColors.border) : null,
+        border: background == null ? Border.all(color: c.border) : null,
       ),
       child: Text(
         text,
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
-          color: foreground ?? SwapColors.ink,
+          color: foreground ?? c.ink,
         ),
       ),
     );
@@ -1091,12 +1113,13 @@ class _FilterDropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return PopupMenuButton<T>(
       tooltip: tooltip,
-      color: Colors.white,
+      color: c.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: SwapColors.border),
+        side: BorderSide(color: c.border),
       ),
       onSelected: onChanged,
       itemBuilder: (_) => [
@@ -1106,7 +1129,7 @@ class _FilterDropdown<T> extends StatelessWidget {
             child: Row(
               children: [
                 if (item == value)
-                  const Icon(Icons.check_rounded, size: 16, color: SwapColors.ink)
+                  Icon(Icons.check_rounded, size: 16, color: c.ink)
                 else
                   const SizedBox(width: 16),
                 const SizedBox(width: 8),
@@ -1119,7 +1142,7 @@ class _FilterDropdown<T> extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: SwapColors.fill,
+          color: c.fill,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -1129,17 +1152,17 @@ class _FilterDropdown<T> extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: SwapColors.ink,
+                  color: c.ink,
                 ),
               ),
             ),
-            const Icon(
+            Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 18,
-              color: SwapColors.muted,
+              color: c.muted,
             ),
           ],
         ),
@@ -1148,10 +1171,10 @@ class _FilterDropdown<T> extends StatelessWidget {
   }
 }
 
-BoxDecoration _cardDecoration() {
+BoxDecoration _cardDecoration(SwapPalette c) {
   return BoxDecoration(
-    color: Colors.white,
+    color: c.surface,
     borderRadius: BorderRadius.circular(14),
-    border: Border.all(color: SwapColors.border),
+    border: Border.all(color: c.border),
   );
 }

@@ -9,14 +9,15 @@ class SettingsSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
-          color: SwapColors.muted,
+          color: c.muted,
           letterSpacing: 0.6,
         ),
       ),
@@ -32,12 +33,13 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Material(
-      color: Colors.white,
+      color: c.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: SwapColors.border),
+        side: BorderSide(color: c.border),
       ),
       child: Column(
         children: [
@@ -61,7 +63,7 @@ class SettingsTile extends StatelessWidget {
   final bool? switchValue;
   final ValueChanged<bool>? onSwitchChanged;
   final VoidCallback? onTap;
-  final Color color;
+  final Color? color;
 
   const SettingsTile({
     super.key,
@@ -72,11 +74,13 @@ class SettingsTile extends StatelessWidget {
     this.switchValue,
     this.onSwitchChanged,
     this.onTap,
-    this.color = SwapColors.ink,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
+    final tileColor = color ?? c.ink;
     final isSwitch = switchValue != null;
 
     Widget? trailing;
@@ -89,25 +93,29 @@ class SettingsTile extends StatelessWidget {
           if (trailingText != null)
             Text(
               trailingText!,
-              style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+              style: TextStyle(fontSize: 13, color: c.muted),
             ),
           if (onTap != null)
-            const Icon(Icons.chevron_right_rounded, color: SwapColors.subtle),
+            Icon(Icons.chevron_right_rounded, color: c.subtle),
         ],
       );
     }
 
     return ListTile(
-      leading: Icon(icon, size: 22, color: color),
+      leading: Icon(icon, size: 22, color: tileColor),
       title: Text(
         title,
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: color),
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: tileColor,
+        ),
       ),
       subtitle: subtitle == null
           ? null
           : Text(
               subtitle!,
-              style: const TextStyle(fontSize: 12.5, color: SwapColors.muted),
+              style: TextStyle(fontSize: 12.5, color: c.muted),
             ),
       trailing: trailing,
       horizontalTitleGap: 12,
@@ -119,15 +127,19 @@ class SettingsTile extends StatelessWidget {
   }
 }
 
-/// Black/grey switch colours used across the profile screens.
-final SwitchThemeData monochromeSwitchTheme = SwitchThemeData(
-  thumbColor: WidgetStateProperty.resolveWith(
-    (states) => states.contains(WidgetState.selected) ? Colors.white : null,
-  ),
-  trackColor: WidgetStateProperty.resolveWith(
-    (states) => states.contains(WidgetState.selected) ? SwapColors.ink : null,
-  ),
-  trackOutlineColor: WidgetStateProperty.resolveWith(
-    (states) => states.contains(WidgetState.selected) ? SwapColors.ink : null,
-  ),
-);
+/// Theme-aware monochrome switch colours for profile & preference screens.
+SwitchThemeData buildMonochromeSwitchTheme(BuildContext context) {
+  final c = context.swapColors;
+  return SwitchThemeData(
+    thumbColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.selected) ? c.onInk : null,
+    ),
+    trackColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.selected) ? c.ink : null,
+    ),
+    trackOutlineColor: WidgetStateProperty.resolveWith(
+      (states) =>
+          states.contains(WidgetState.selected) ? c.ink : c.border,
+    ),
+  );
+}

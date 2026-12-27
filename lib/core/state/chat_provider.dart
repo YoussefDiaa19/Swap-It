@@ -37,6 +37,10 @@ class ChatProvider extends ChangeNotifier {
       .where((c) => c.unreadCount > 0 || c.hasUnread)
       .length;
 
+  /// Number of accepted / completed swap conversations.
+  int get completedSwapsCount =>
+      _conversations.where((c) => c.isCompleted).length;
+
   /// Total number of unseen incoming messages across all chats.
   int get totalUnreadMessages => _conversations.fold<int>(
         0,
@@ -63,6 +67,20 @@ class ChatProvider extends ChangeNotifier {
   ChatConversation? findById(String chatId) {
     final idx = _conversations.indexWhere((c) => c.id == chatId);
     return idx != -1 ? _conversations[idx] : null;
+  }
+
+  ChatConversation? findBySenderName(String senderName) {
+    final needle = senderName.trim().toLowerCase();
+    if (needle.isEmpty) return null;
+    for (final c in _conversations) {
+      final cleanHandle = c.handle.replaceFirst('@', '').toLowerCase();
+      if (c.displayName.toLowerCase() == needle ||
+          c.handle.toLowerCase() == needle ||
+          cleanHandle == needle) {
+        return c;
+      }
+    }
+    return null;
   }
 
   /// Loads real conversations & messages for the authenticated user from Supabase.
@@ -162,6 +180,13 @@ class ChatProvider extends ChangeNotifier {
             statusText.toLowerCase().contains('accepted');
 
         final unread = _activeChatId == chatId ? 0 : (unreadByChat[chatId] ?? 0);
+        final msgs = msgsByChat[chatId] ?? const <ChatMessage>[];
+        final lastMsg = msgs.isNotEmpty ? msgs.last : null;
+        final lastTimeLabel = lastMsg != null
+            ? lastMsg.timeLabel
+            : _formatTime(
+                DateTime.tryParse(row['last_message_at'] as String? ?? ''),
+              );
 
         loaded.add(
           ChatConversation(
@@ -183,9 +208,7 @@ class ChatProvider extends ChangeNotifier {
                     ? '${activeOffer.offeringTitle} ⇄ ${activeOffer.requestingTitle}'
                     : 'Item Inquiry'),
             lastMessage: row['last_message'] as String? ?? '',
-            timeLabel: _formatTime(
-              DateTime.tryParse(row['last_message_at'] as String? ?? ''),
-            ),
+            timeLabel: lastTimeLabel,
             itemTag: (row['item_tag'] as String? ?? 'SWAP').toUpperCase(),
             isOnline: false,
             hasUnread: unread > 0,
@@ -194,7 +217,7 @@ class ChatProvider extends ChangeNotifier {
                 hasActiveOffer && activeOffer.status == SwapOfferStatus.pending,
             isCompleted: isCompleted,
             activeOffer: hasActiveOffer ? activeOffer : null,
-            messages: msgsByChat[chatId] ?? const [],
+            messages: msgs,
           ),
         );
       }
@@ -283,8 +306,33 @@ class ChatProvider extends ChangeNotifier {
             title: 'New message from ${conv.displayName}',
             body: previewBody,
             type: 'message',
+            chatId: conv.id,
           );
         }
+      },
+    );
+
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.update,
+      schema: 'public',
+      table: 'chat_messages',
+      callback: (payload) {
+        final row = payload.newRecord;
+        final chatId = row['chat_id']?.toString() ?? '';
+        final msgId = row['id']?.toString() ?? '';
+        final isRead = row['is_read'] as bool? ?? false;
+        if (!isRead || chatId.isEmpty || msgId.isEmpty) return;
+
+        final convIdx = _conversations.indexWhere((c) => c.id == chatId);
+        if (convIdx == -1) return;
+        final conv = _conversations[convIdx];
+        final mIdx = conv.messages.indexWhere((m) => m.id == msgId);
+        if (mIdx == -1 || conv.messages[mIdx].isRead == isRead) return;
+
+        final updatedMsgs = List<ChatMessage>.from(conv.messages);
+        updatedMsgs[mIdx] = updatedMsgs[mIdx].copyWith(isRead: true);
+        _conversations[convIdx] = conv.copyWith(messages: updatedMsgs);
+        notifyListeners();
       },
     );
 
@@ -359,18 +407,7 @@ class ChatProvider extends ChangeNotifier {
     );
   }
 
-  String _formatTime(DateTime? dt) {
-    if (dt == null) return 'Just now';
-    final local = dt.toLocal();
-    final diff = DateTime.now().difference(local);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inHours < 24 && local.day == DateTime.now().day) {
-      final hh = local.hour.toString().padLeft(2, '0');
-      final mm = local.minute.toString().padLeft(2, '0');
-      return '$hh:$mm';
-    }
-    return '${local.month}/${local.day}';
-  }
+  String _formatTime(DateTime? dt) => formatChatTimestamp(dt);
 
   void updateConversation(ChatConversation updated) {
     final index = _conversations.indexWhere((c) => c.id == updated.id);
@@ -409,10 +446,11 @@ class ChatProvider extends ChangeNotifier {
     PushNotificationService? pushService,
   }) async {
     final tempId = 'temp_${DateTime.now().microsecondsSinceEpoch}';
+    final nowLabel = _formatTime(DateTime.now());
     final tempMsg = ChatMessage(
       id: tempId,
       text: text,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       isMe: true,
       isRead: false,
       type: switch (messageType) {
@@ -429,7 +467,7 @@ class ChatProvider extends ChangeNotifier {
 
     final updated = base.copyWith(
       lastMessage: lastMsgPreview,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       hasUnread: false,
       activeOffer: offer ?? base.activeOffer,
       swapPairLabel: offer != null
@@ -503,6 +541,7 @@ class ChatProvider extends ChangeNotifier {
           recipientId: conversation.otherUserId!,
           senderName: senderName ?? 'SwapIt Trader',
           messageText: lastMsgPreview,
+          chatId: conversation.id,
         );
       }
     } catch (e) {
@@ -554,11 +593,12 @@ class ChatProvider extends ChangeNotifier {
     }).toList();
 
     final tempSysId = 'temp_sys_${DateTime.now().microsecondsSinceEpoch}';
+    final nowLabel = _formatTime(DateTime.now());
     updatedMessages.add(
       ChatMessage(
         id: tempSysId,
         text: statusLabel,
-        timeLabel: 'Just now',
+        timeLabel: nowLabel,
         isMe: true,
       ),
     );
@@ -566,11 +606,12 @@ class ChatProvider extends ChangeNotifier {
     final updated = base.copyWith(
       activeOffer: isWithdrawn ? null : updatedOffer,
       clearActiveOffer: isWithdrawn,
+      swapPairLabel: isWithdrawn ? currentOffer.requestingTitle : null,
       statusBadge: badge,
       isPendingOffer: false,
       isCompleted: status == SwapOfferStatus.accepted,
       lastMessage: statusLabel,
-      timeLabel: 'Just now',
+      timeLabel: nowLabel,
       messages: updatedMessages,
     );
 
@@ -588,6 +629,7 @@ class ChatProvider extends ChangeNotifier {
     try {
       await client.from('chats').update({
         'status_badge': badge,
+        if (isWithdrawn) 'swap_pair_label': currentOffer.requestingTitle,
         'last_message': statusLabel,
         'last_message_at': DateTime.now().toIso8601String(),
         'active_offer':
@@ -628,6 +670,7 @@ class ChatProvider extends ChangeNotifier {
           recipientId: conversation.otherUserId!,
           senderName: senderName ?? 'SwapIt Trader',
           messageText: statusLabel,
+          chatId: conversation.id,
         );
       }
     } catch (e) {
@@ -688,11 +731,18 @@ class ChatProvider extends ChangeNotifier {
   Future<ChatConversation?> startOrOpenSwapChat(
     SwapItem targetItem, {
     SwapItem? offeredItem,
+    String? cashTopUp,
     PushNotificationService? pushService,
     String? senderName,
   }) async {
     _errorMessage = null;
     final uid = currentUserId;
+    final cleanCash = cashTopUp?.trim() ?? '';
+    final String? cashOffsetText = cleanCash.isNotEmpty
+        ? '+ $cleanCash EGP cash top-up'
+        : (targetItem.cashOffsetAllowed
+            ? 'Cash offset open for trade balance'
+            : null);
 
     final SwapOffer? offer = offeredItem != null
         ? SwapOffer(
@@ -703,9 +753,7 @@ class ChatProvider extends ChangeNotifier {
             offeringSubtitle: offeredItem.condition,
             requestingTitle: targetItem.title,
             requestingSubtitle: targetItem.condition,
-            cashOffsetText: targetItem.cashOffsetAllowed
-                ? 'Cash offset open for trade balance'
-                : null,
+            cashOffsetText: cashOffsetText,
           )
         : null;
 
@@ -720,11 +768,12 @@ class ChatProvider extends ChangeNotifier {
         final existing = _conversations[existingIdx];
         if (offer == null) return existing;
 
+        final nowLabel = _formatTime(DateTime.now());
         final proposalMessage = ChatMessage(
           id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
           text:
               'Proposed swapping ${offer.offeringTitle} for ${targetItem.title}',
-          timeLabel: 'Just now',
+          timeLabel: nowLabel,
           isMe: true,
           type: MessageType.swapProposal,
           offer: offer,
@@ -734,7 +783,7 @@ class ChatProvider extends ChangeNotifier {
           statusBadge: 'Offer Pending',
           swapPairLabel: '${offer.offeringTitle} ⇄ ${targetItem.shortTitle}',
           lastMessage: proposalMessage.text,
-          timeLabel: 'Just now',
+          timeLabel: nowLabel,
           hasUnread: false,
           isPendingOffer: true,
           messages: [...existing.messages, proposalMessage],
@@ -745,21 +794,14 @@ class ChatProvider extends ChangeNotifier {
         return updated;
       }
 
+      final nowLabel = _formatTime(DateTime.now());
       final initMessages = <ChatMessage>[
-        const ChatMessage(
-          id: 'escrow_init',
-          text:
-              'Escrow Protection active. Inspect both items before releasing the trade.',
-          timeLabel: '',
-          isMe: false,
-          type: MessageType.escrowNotice,
-        ),
         if (offer != null)
           ChatMessage(
             id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
             text:
                 'Proposed swapping ${offer.offeringTitle} for ${targetItem.title}',
-            timeLabel: 'Just now',
+            timeLabel: nowLabel,
             isMe: true,
             type: MessageType.swapProposal,
             offer: offer,
@@ -780,7 +822,7 @@ class ChatProvider extends ChangeNotifier {
         lastMessage: offer != null
             ? 'Proposed swapping ${offer.offeringTitle} for ${targetItem.title}'
             : 'Started inquiry about ${targetItem.shortTitle}',
-        timeLabel: 'Just now',
+        timeLabel: nowLabel,
         itemTag: targetItem.category.toUpperCase(),
         isOnline: false,
         hasUnread: false,
@@ -863,20 +905,7 @@ class ChatProvider extends ChangeNotifier {
           .single();
 
       final chatId = chatRow['id'].toString();
-
-      final escrowRow = await client
-          .from('chat_messages')
-          .insert({
-            'chat_id': chatId,
-            'sender_id': uid,
-            'text':
-                'Escrow Protection active. Inspect both items before releasing the trade.',
-            'message_type': 'escrow_notice',
-          })
-          .select()
-          .single();
-
-      final messages = <ChatMessage>[_mapMessageRow(escrowRow, uid)];
+      final messages = <ChatMessage>[];
 
       if (offer != null) {
         final proposalText =
@@ -898,6 +927,7 @@ class ChatProvider extends ChangeNotifier {
           recipientId: otherUserId,
           senderName: senderName ?? 'SwapIt Trader',
           messageText: proposalText,
+          chatId: chatId,
         );
       }
 

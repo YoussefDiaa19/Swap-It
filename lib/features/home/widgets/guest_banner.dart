@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
 /// Dismissible top banner indicating guest browsing mode with quick sign-in action.
 class GuestBanner extends StatefulWidget {
@@ -16,29 +17,30 @@ class _GuestBannerState extends State<GuestBanner> {
   @override
   Widget build(BuildContext context) {
     if (!_isVisible) return const SizedBox.shrink();
+    final c = context.swapColors;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F4F6),
+        color: c.fill,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+        border: Border.all(color: c.border, width: 0.8),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.info_outline_rounded,
             size: 16,
-            color: Color(0xFF4B5563),
+            color: c.inkSoft,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: RichText(
               text: TextSpan(
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  color: Color(0xFF374151),
+                  color: c.inkSoft,
                 ),
                 children: [
                   const TextSpan(text: 'Browsing as Guest · '),
@@ -47,12 +49,12 @@ class _GuestBannerState extends State<GuestBanner> {
                     baseline: TextBaseline.alphabetic,
                     child: GestureDetector(
                       onTap: widget.onSignInTap ?? () {},
-                      child: const Text(
+                      child: Text(
                         'Sign in to swap',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF111827),
+                          color: c.ink,
                           decoration: TextDecoration.underline,
                         ),
                       ),
@@ -68,12 +70,12 @@ class _GuestBannerState extends State<GuestBanner> {
                 _isVisible = false;
               });
             },
-            child: const Padding(
-              padding: EdgeInsets.all(2.0),
+            child: Padding(
+              padding: const EdgeInsets.all(2.0),
               child: Icon(
                 Icons.close,
                 size: 16,
-                color: Color(0xFF6B7280),
+                color: c.muted,
               ),
             ),
           ),

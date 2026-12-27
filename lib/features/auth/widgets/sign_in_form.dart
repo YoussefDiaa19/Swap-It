@@ -179,6 +179,7 @@ class _SignInFormState extends State<SignInForm> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Form(
       key: _formKey,
       child: AutofillGroup(
@@ -191,13 +192,13 @@ class _SignInFormState extends State<SignInForm> {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(
-                    color: SwapColors.fill,
+                  decoration: BoxDecoration(
+                    color: c.fill,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.swap_horiz_rounded,
-                    color: SwapColors.ink,
+                    color: c.ink,
                     size: 22,
                   ),
                 ),
@@ -207,29 +208,29 @@ class _SignInFormState extends State<SignInForm> {
                     tooltip: 'Close',
                     onPressed: widget.onClose,
                     style: IconButton.styleFrom(
-                      backgroundColor: SwapColors.fill,
-                      foregroundColor: SwapColors.ink,
+                      backgroundColor: c.fill,
+                      foregroundColor: c.ink,
                     ),
                     icon: const Icon(Icons.close_rounded, size: 18),
                   ),
               ],
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Sign in to SwapIt',
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.w800,
-                color: SwapColors.ink,
+                color: c.ink,
                 letterSpacing: -0.6,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Log in to propose fair trades, message owners directly, and unlock your vault.',
               style: TextStyle(
                 fontSize: 14,
-                color: SwapColors.muted,
+                color: c.muted,
                 height: 1.4,
               ),
             ),
@@ -239,24 +240,24 @@ class _SignInFormState extends State<SignInForm> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
+                  color: c.dangerFill,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFECACA)),
+                  border: Border.all(color: c.dangerBorder),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline_rounded,
                       size: 18,
-                      color: SwapColors.danger,
+                      color: c.danger,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _errorText!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: SwapColors.danger,
+                          color: c.danger,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -296,12 +297,12 @@ class _SignInFormState extends State<SignInForm> {
               onFieldSubmitted: (_) => _submit(),
               labelTrailing: GestureDetector(
                 onTap: _onForgotPassword,
-                child: const Text(
+                child: Text(
                   'Forgot?',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.inkSoft,
+                    color: c.inkSoft,
                     decoration: TextDecoration.underline,
                   ),
                 ),
@@ -323,7 +324,7 @@ class _SignInFormState extends State<SignInForm> {
             if (widget.onGuestTap != null)
               TextButton(
                 onPressed: widget.onGuestTap,
-                style: TextButton.styleFrom(foregroundColor: SwapColors.muted),
+                style: TextButton.styleFrom(foregroundColor: c.muted),
                 child: const Text('Continue as guest'),
               ),
           ],

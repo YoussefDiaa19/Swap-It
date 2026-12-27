@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/config/supabase_config.dart';
 import '../../core/data/egypt_locations.dart';
-import '../../core/services/push_notification_service.dart';
 import '../../core/state/auth_provider.dart';
 import '../../core/state/listings_provider.dart';
 import '../../core/state/provider_ext.dart';
+import '../../core/theme/swap_colors.dart';
 import '../../core/widgets/main_nav_wrapper.dart';
 import '../auth/sign_in_page.dart';
 import 'item_details_page.dart';
@@ -19,7 +19,7 @@ import 'widgets/section_header.dart';
 
 enum _HomeSortOption { newest, titleAZ }
 
-/// Home Screen connected to [ListingsProvider], [AuthProvider], and [PushNotificationService].
+/// Home Screen connected to [ListingsProvider] and [AuthProvider].
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -113,15 +113,17 @@ class _HomePageState extends State<HomePage> {
 
     const conditions = ['All', 'MINT', 'LIKE NEW', 'EXCELLENT', 'GOOD', 'FAIR'];
 
+    final sheetPalette = context.swapColors;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: sheetPalette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final c = ctx.swapColors;
           final areas = tempCity == null
               ? const <String>[]
               : (egyptCitiesAndAreas[tempCity] ?? const <String>[]);
@@ -138,7 +140,7 @@ class _HomePageState extends State<HomePage> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE5E7EB),
+                        color: c.border,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -147,12 +149,12 @@ class _HomePageState extends State<HomePage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         'Filter & Sort',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF111827),
+                          color: c.ink,
                         ),
                       ),
                       TextButton(
@@ -170,21 +172,22 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'Location (Egypt)',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151),
+                      color: c.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String?>(
                     initialValue: tempCity,
                     isExpanded: true,
+                    dropdownColor: c.surface,
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: const Color(0xFFF3F4F6),
+                      fillColor: c.fill,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
@@ -200,9 +203,9 @@ class _HomePageState extends State<HomePage> {
                         child: Text('All Cities'),
                       ),
                       ...egyptCities.map(
-                        (c) => DropdownMenuItem<String?>(
-                          value: c,
-                          child: Text(c),
+                        (city) => DropdownMenuItem<String?>(
+                          value: city,
+                          child: Text(city),
                         ),
                       ),
                     ],
@@ -219,9 +222,10 @@ class _HomePageState extends State<HomePage> {
                       key: ValueKey('filter_area_$tempCity'),
                       initialValue: tempArea,
                       isExpanded: true,
+                      dropdownColor: c.surface,
                       decoration: InputDecoration(
                         filled: true,
-                        fillColor: const Color(0xFFF3F4F6),
+                        fillColor: c.fill,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 10,
@@ -248,53 +252,57 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Condition',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151),
+                      color: c.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: conditions.map((c) {
-                      final selected = tempCond == c;
+                    children: conditions.map((cond) {
+                      final selected = tempCond == cond;
                       return ChoiceChip(
-                        label: Text(c),
+                        label: Text(cond),
                         selected: selected,
-                        selectedColor: const Color(0xFF111827),
+                        showCheckmark: false,
+                        backgroundColor: c.fill,
+                        selectedColor: c.ink,
+                        side: BorderSide(color: selected ? c.ink : c.border),
                         labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: selected
-                              ? Colors.white
-                              : const Color(0xFF374151),
+                          color: selected ? c.onInk : c.inkSoft,
                         ),
-                        onSelected: (_) => setSheetState(() => tempCond = c),
+                        onSelected: (_) => setSheetState(() => tempCond = cond),
                       );
                     }).toList(),
                   ),
                   const SizedBox(height: 14),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text(
+                    title: Text(
                       'Cash offset open only',
-                      style:
-                          TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
                     ),
                     value: tempCash,
                     onChanged: (v) => setSheetState(() => tempCash = v),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'Sort By',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF374151),
+                      color: c.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -304,11 +312,18 @@ class _HomePageState extends State<HomePage> {
                       ChoiceChip(
                         label: const Text('Newest'),
                         selected: tempSort == _HomeSortOption.newest,
-                        selectedColor: const Color(0xFF111827),
+                        showCheckmark: false,
+                        backgroundColor: c.fill,
+                        selectedColor: c.ink,
+                        side: BorderSide(
+                          color: tempSort == _HomeSortOption.newest
+                              ? c.ink
+                              : c.border,
+                        ),
                         labelStyle: TextStyle(
                           color: tempSort == _HomeSortOption.newest
-                              ? Colors.white
-                              : const Color(0xFF374151),
+                              ? c.onInk
+                              : c.inkSoft,
                         ),
                         onSelected: (_) => setSheetState(
                           () => tempSort = _HomeSortOption.newest,
@@ -317,11 +332,18 @@ class _HomePageState extends State<HomePage> {
                       ChoiceChip(
                         label: const Text('Title A–Z'),
                         selected: tempSort == _HomeSortOption.titleAZ,
-                        selectedColor: const Color(0xFF111827),
+                        showCheckmark: false,
+                        backgroundColor: c.fill,
+                        selectedColor: c.ink,
+                        side: BorderSide(
+                          color: tempSort == _HomeSortOption.titleAZ
+                              ? c.ink
+                              : c.border,
+                        ),
                         labelStyle: TextStyle(
                           color: tempSort == _HomeSortOption.titleAZ
-                              ? Colors.white
-                              : const Color(0xFF374151),
+                              ? c.onInk
+                              : c.inkSoft,
                         ),
                         onSelected: (_) => setSheetState(
                           () => tempSort = _HomeSortOption.titleAZ,
@@ -335,8 +357,8 @@ class _HomePageState extends State<HomePage> {
                     height: 48,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF111827),
-                        foregroundColor: Colors.white,
+                        backgroundColor: c.ink,
+                        foregroundColor: c.onInk,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -363,136 +385,6 @@ class _HomePageState extends State<HomePage> {
           );
         },
       ),
-    );
-  }
-
-  Future<void> _openNotificationsSheet() async {
-    final pushService = maybeRead<PushNotificationService>(context);
-    await pushService?.refreshNotifications();
-    if (!mounted) return;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        final items = pushService?.notifications ?? const <AppNotificationItem>[];
-        return SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.72,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE5E7EB),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Notifications',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF111827),
-                        ),
-                      ),
-                      if (items.isNotEmpty)
-                        TextButton(
-                          onPressed: () {
-                            pushService?.markAllAsRead();
-                            Navigator.pop(ctx);
-                          },
-                          child: const Text('Mark all read'),
-                        ),
-                    ],
-                  ),
-                  const Divider(height: 16),
-                  if (items.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 36),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.notifications_none_rounded,
-                            size: 36,
-                            color: Color(0xFF9CA3AF),
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            'No notifications yet.\nAdmin announcements & chat alerts will appear here.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF6B7280),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (_, i) {
-                          final n = items[i];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                            leading: CircleAvatar(
-                              backgroundColor: n.isRead
-                                  ? const Color(0xFFF3F4F6)
-                                  : const Color(0xFF111827),
-                              foregroundColor: n.isRead
-                                  ? const Color(0xFF6B7280)
-                                  : Colors.white,
-                              child: Icon(
-                                n.type == 'message'
-                                    ? Icons.chat_bubble_outline_rounded
-                                    : Icons.campaign_outlined,
-                                size: 18,
-                              ),
-                            ),
-                            title: Text(
-                              n.title,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: n.isRead
-                                    ? FontWeight.w600
-                                    : FontWeight.w800,
-                              ),
-                            ),
-                            subtitle: Text(
-                              n.body,
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -535,23 +427,21 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final listingsProvider = maybeWatch<ListingsProvider>(context);
     final authProvider = maybeWatch<AuthProvider>(context);
-    final pushService = maybeWatch<PushNotificationService>(context);
 
     final allItems = listingsProvider?.feedItems ?? _fallbackItems;
     final filtered = _filter(allItems);
     final isGuest = authProvider?.isGuest ?? true;
     final avatarUrl = authProvider?.currentUser.avatarUrl;
-    final unreadCount = pushService?.unreadCount ?? 0;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             await listingsProvider?.refreshFromSupabase();
-            await pushService?.refreshNotifications();
           },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(
@@ -563,8 +453,6 @@ class _HomePageState extends State<HomePage> {
                 child: HomeHeader(
                   itemsCount: allItems.length,
                   avatarUrl: avatarUrl,
-                  unreadCount: unreadCount,
-                  onNotificationTap: _openNotificationsSheet,
                   onProfileAvatarTap: () async {
                     if (isGuest) {
                       await showSignInSheet(context);
@@ -626,17 +514,54 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
 
-            // 2-Column Grid of Item Cards
-            if (filtered.isEmpty)
+            // Loading / Error / Empty / 2-Column Grid of Item Cards
+            if (listingsProvider?.isLoading == true && allItems.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
                   child: Padding(
                     padding: EdgeInsets.all(32.0),
+                    child: CircularProgressIndicator(),
+                  ),
+                ),
+              )
+            else if (listingsProvider?.errorMessage != null && allItems.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          listingsProvider!.errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: c.danger,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: listingsProvider.refreshFromSupabase,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else if (filtered.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32.0),
                     child: Text(
                       'No items found matching your filters.\nTry selecting "All" or a different category.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
+                      style: TextStyle(color: c.subtle, fontSize: 13),
                     ),
                   ),
                 ),

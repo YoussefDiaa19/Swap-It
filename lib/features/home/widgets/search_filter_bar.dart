@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
 /// Clean rounded search bar with search icon, active filter indicator dot,
 /// quick reset X badge, and filter sheet trigger.
@@ -18,31 +19,33 @@ class SearchFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Container(
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: const Color(0xFFF3F4F6),
+          color: c.fill,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+          border: Border.all(color: c.border, width: 0.8),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.search_rounded,
-              color: Color(0xFF9CA3AF),
+              color: c.subtle,
               size: 22,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: TextField(
                 onChanged: onChanged,
-                decoration: const InputDecoration(
+                style: TextStyle(fontSize: 14, color: c.ink),
+                decoration: InputDecoration(
                   hintText: 'Search items to swap...',
                   hintStyle: TextStyle(
-                    color: Color(0xFF9CA3AF),
+                    color: c.subtle,
                     fontSize: 14,
                     fontWeight: FontWeight.w400,
                   ),
@@ -61,14 +64,14 @@ class SearchFilterBar extends StatelessWidget {
                     margin: const EdgeInsets.only(right: 4),
                     width: 22,
                     height: 22,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF111827),
+                    decoration: BoxDecoration(
+                      color: c.ink,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.close_rounded,
                       size: 13,
-                      color: Colors.white,
+                      color: c.onInk,
                     ),
                   ),
                 ),
@@ -82,9 +85,7 @@ class SearchFilterBar extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.tune_rounded,
-                      color: hasActiveFilters
-                          ? const Color(0xFF111827)
-                          : const Color(0xFF6B7280),
+                      color: hasActiveFilters ? c.ink : c.muted,
                       size: 20,
                     ),
                     if (hasActiveFilters)
@@ -94,8 +95,8 @@ class SearchFilterBar extends StatelessWidget {
                         child: Container(
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFDC2626),
+                          decoration: BoxDecoration(
+                            color: c.danger,
                             shape: BoxShape.circle,
                           ),
                         ),

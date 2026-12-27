@@ -4,6 +4,42 @@ enum SwapOfferStatus { pending, accepted, declined, withdrawn }
 
 enum MessageType { text, swapProposal, escrowNotice }
 
+/// Formats a message timestamp cleanly for chat bubbles and the inbox list.
+String formatChatTimestamp(DateTime? dt) {
+  final local = (dt ?? DateTime.now()).toLocal();
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final msgDay = DateTime(local.year, local.month, local.day);
+  final dayDiff = today.difference(msgDay).inDays;
+
+  if (dayDiff == 0) {
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final mm = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$mm $period';
+  }
+  if (dayDiff == 1) return 'Yesterday';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  if (local.year == now.year) {
+    return '${months[local.month - 1]} ${local.day}';
+  }
+  final yy = (local.year % 100).toString().padLeft(2, '0');
+  return '${local.month}/${local.day}/$yy';
+}
+
 class SwapOffer {
   final String id;
   final String? proposedByUserId;
@@ -115,6 +151,18 @@ class ChatMessage {
     this.type = MessageType.text,
     this.offer,
   });
+
+  ChatMessage copyWith({bool? isRead}) {
+    return ChatMessage(
+      id: id,
+      text: text,
+      timeLabel: timeLabel,
+      isMe: isMe,
+      isRead: isRead ?? this.isRead,
+      type: type,
+      offer: offer,
+    );
+  }
 }
 
 class ChatConversation {
@@ -157,6 +205,12 @@ class ChatConversation {
     this.activeOffer,
     required this.messages,
   });
+
+  bool get isLastMessageFromMe =>
+      messages.isNotEmpty ? messages.last.isMe : false;
+
+  bool get isLastMessageRead =>
+      messages.isNotEmpty ? messages.last.isRead : false;
 
   ChatConversation copyWith({
     String? otherUserId,

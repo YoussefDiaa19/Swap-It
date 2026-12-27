@@ -3,11 +3,12 @@ import '../../../core/theme/swap_colors.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../models/user_profile.dart';
 
-/// Right-side menu from the profile ☰ button (matches the drawer mockup):
+/// Right-side menu from the profile ☰ button:
 /// user header, Edit Profile / Settings / Privacy / Terms / Help,
 /// and a red "Log Out" button pinned at the bottom.
 class ProfileDrawer extends StatelessWidget {
   final UserProfile user;
+  final int? swapsCompleted;
   final VoidCallback onEditProfile;
   final VoidCallback onSettings;
   final VoidCallback onPrivacyPolicy;
@@ -18,6 +19,7 @@ class ProfileDrawer extends StatelessWidget {
   const ProfileDrawer({
     super.key,
     required this.user,
+    this.swapsCompleted,
     required this.onEditProfile,
     required this.onSettings,
     required this.onPrivacyPolicy,
@@ -28,15 +30,15 @@ class ProfileDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Drawer(
-      backgroundColor: Colors.white,
+      backgroundColor: c.surface,
       width: 300,
       shape: const RoundedRectangleBorder(),
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
               child: Row(
@@ -53,29 +55,34 @@ class ProfileDrawer extends StatelessWidget {
                               child: Text(
                                 '@${user.username}',
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
-                                  color: SwapColors.ink,
+                                  color: c.ink,
                                 ),
                               ),
                             ),
                             if (user.isVerified) ...[
                               const SizedBox(width: 4),
-                              const Icon(Icons.verified, size: 15, color: SwapColors.ink),
+                              Icon(Icons.verified, size: 15, color: c.ink),
                             ],
                           ],
                         ),
                         Text(
-                          '${user.swapsCompleted} Swaps Completed',
-                          style: const TextStyle(fontSize: 12, color: SwapColors.muted),
+                          () {
+                            final count = swapsCompleted ?? user.swapsCompleted;
+                            return count == 1
+                                ? '1 Swap Completed'
+                                : '$count Swaps Completed';
+                          }(),
+                          style: TextStyle(fontSize: 12, color: c.muted),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
                     tooltip: 'Close menu',
-                    icon: const Icon(Icons.close_rounded, color: SwapColors.inkSoft),
+                    icon: Icon(Icons.close_rounded, color: c.inkSoft),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -83,13 +90,26 @@ class ProfileDrawer extends StatelessWidget {
             ),
             const Divider(),
             const SizedBox(height: 8),
-
-            _DrawerItem(icon: Icons.edit_outlined, label: 'Edit Profile', onTap: onEditProfile),
-            _DrawerItem(icon: Icons.settings_outlined, label: 'Settings', onTap: onSettings),
-            _DrawerItem(icon: Icons.shield_outlined, label: 'Privacy Policy', onTap: onPrivacyPolicy),
-            _DrawerItem(icon: Icons.description_outlined, label: 'Terms & Conditions', onTap: onTerms),
-            _DrawerItem(icon: Icons.help_outline_rounded, label: 'Help & Support', onTap: onHelp),
-
+            _DrawerItem(
+                icon: Icons.edit_outlined,
+                label: 'Edit Profile',
+                onTap: onEditProfile),
+            _DrawerItem(
+                icon: Icons.settings_outlined,
+                label: 'Settings',
+                onTap: onSettings),
+            _DrawerItem(
+                icon: Icons.shield_outlined,
+                label: 'Privacy Policy',
+                onTap: onPrivacyPolicy),
+            _DrawerItem(
+                icon: Icons.description_outlined,
+                label: 'Terms & Conditions',
+                onTap: onTerms),
+            _DrawerItem(
+                icon: Icons.help_outline_rounded,
+                label: 'Help & Support',
+                onTap: onHelp),
             const Spacer(),
             const Divider(),
             Padding(
@@ -99,8 +119,8 @@ class ProfileDrawer extends StatelessWidget {
                 child: TextButton.icon(
                   onPressed: onLogOut,
                   style: TextButton.styleFrom(
-                    backgroundColor: SwapColors.fill,
-                    foregroundColor: SwapColors.danger,
+                    backgroundColor: c.fill,
+                    foregroundColor: c.danger,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -133,14 +153,15 @@ class _DrawerItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return ListTile(
-      leading: Icon(icon, size: 22, color: SwapColors.inkSoft),
+      leading: Icon(icon, size: 22, color: c.inkSoft),
       title: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w500,
-          color: SwapColors.ink,
+          color: c.ink,
         ),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),

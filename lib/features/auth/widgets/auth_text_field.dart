@@ -59,6 +59,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -66,10 +67,10 @@ class _AuthTextFieldState extends State<AuthTextField> {
           children: [
             Text(
               widget.label.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: SwapColors.inkSoft,
+                color: c.inkSoft,
                 letterSpacing: 0.6,
               ),
             ),
@@ -89,23 +90,23 @@ class _AuthTextFieldState extends State<AuthTextField> {
           onFieldSubmitted: widget.onFieldSubmitted,
           maxLines: widget.isPassword ? 1 : widget.maxLines,
           maxLength: widget.maxLength,
-          style: const TextStyle(fontSize: 15, color: SwapColors.ink),
+          style: TextStyle(fontSize: 15, color: c.ink),
           decoration: InputDecoration(
             hintText: widget.hint,
-            hintStyle: const TextStyle(color: SwapColors.subtle, fontSize: 15),
+            hintStyle: TextStyle(color: c.subtle, fontSize: 15),
             prefixText: widget.prefixText,
-            prefixStyle: const TextStyle(color: SwapColors.muted, fontSize: 15),
+            prefixStyle: TextStyle(color: c.muted, fontSize: 15),
             filled: true,
-            fillColor: SwapColors.fill,
+            fillColor: c.fill,
             isDense: true,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
             border: _border(),
             enabledBorder: _border(),
             disabledBorder: _border(),
-            focusedBorder: _border(SwapColors.ink),
-            errorBorder: _border(SwapColors.danger),
-            focusedErrorBorder: _border(SwapColors.danger),
+            focusedBorder: _border(c.ink),
+            errorBorder: _border(c.danger),
+            focusedErrorBorder: _border(c.danger),
             suffixIcon: widget.isPassword
                 ? IconButton(
                     tooltip: _obscured ? 'Show password' : 'Hide password',
@@ -114,7 +115,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
                       size: 20,
-                      color: SwapColors.muted,
+                      color: c.muted,
                     ),
                     onPressed: () => setState(() => _obscured = !_obscured),
                   )

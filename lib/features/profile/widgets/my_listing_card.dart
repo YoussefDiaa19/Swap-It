@@ -7,9 +7,6 @@ import '../models/my_listing.dart';
 enum ListingAction { edit, markSwapped, relist, delete }
 
 /// Grid card for one of the user's own listings (profile "My Listings").
-///
-/// Shows condition badge, "N OFFERS" chip, a "•••" menu, title, brand
-/// and a grey "LOOKING FOR" box, like the profile mockup.
 class MyListingCard extends StatelessWidget {
   final MyListing listing;
   final VoidCallback onTap;
@@ -34,21 +31,21 @@ class MyListingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final item = listing.item;
 
     return Material(
-      color: Colors.white,
+      color: c.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: SwapColors.border),
+        side: BorderSide(color: c.border),
       ),
       child: InkWell(
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Image with overlay badges
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -96,8 +93,6 @@ class MyListingCard extends StatelessWidget {
                 ],
               ),
             ),
-
-            // Title, brand, looking-for box
             Padding(
               padding: const EdgeInsets.all(10),
               child: Column(
@@ -107,10 +102,10 @@ class MyListingCard extends StatelessWidget {
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: SwapColors.ink,
+                      color: c.ink,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -118,14 +113,14 @@ class MyListingCard extends StatelessWidget {
                     item.brand,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: SwapColors.muted),
+                    style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                   const SizedBox(height: 8),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: SwapColors.fill,
+                      color: c.fill,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Column(
@@ -133,10 +128,10 @@ class MyListingCard extends StatelessWidget {
                       children: [
                         Text(
                           _footerLabel,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w700,
-                            color: SwapColors.muted,
+                            color: c.muted,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -145,10 +140,10 @@ class MyListingCard extends StatelessWidget {
                           _footerValue,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: SwapColors.ink,
+                            color: c.ink,
                           ),
                         ),
                       ],
@@ -173,11 +168,12 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = dark ? Colors.white : SwapColors.ink;
+    final c = context.swapColors;
+    final fg = dark ? c.onInk : c.ink;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: dark ? SwapColors.ink : Colors.white,
+        color: dark ? c.ink : c.surface,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
@@ -209,12 +205,13 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final isSwapped = status == ListingStatus.swapped;
-    final color = isSwapped ? SwapColors.success : SwapColors.warning;
+    final color = isSwapped ? c.success : c.warning;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: c.surface,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
@@ -248,20 +245,22 @@ class _MoreMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return PopupMenuButton<ListingAction>(
       tooltip: 'Listing options',
+      color: c.surface,
       onSelected: onSelected,
       padding: EdgeInsets.zero,
       position: PopupMenuPosition.under,
       icon: Container(
         width: 28,
         height: 28,
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: c.surface,
           shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: Color(0x1A000000), blurRadius: 4)],
+          boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 4)],
         ),
-        child: const Icon(Icons.more_horiz_rounded, size: 16, color: SwapColors.ink),
+        child: Icon(Icons.more_horiz_rounded, size: 16, color: c.ink),
       ),
       itemBuilder: (_) => [
         if (status == ListingStatus.active) ...[
@@ -271,7 +270,10 @@ class _MoreMenu extends StatelessWidget {
           ),
           const PopupMenuItem(
             value: ListingAction.markSwapped,
-            child: _MenuRow(icon: Icons.check_circle_outline, text: 'Mark as swapped'),
+            child: _MenuRow(
+              icon: Icons.check_circle_outline,
+              text: 'Mark as swapped',
+            ),
           ),
         ],
         if (status == ListingStatus.swapped)
@@ -285,15 +287,7 @@ class _MoreMenu extends StatelessWidget {
             child: _MenuRow(
               icon: Icons.delete_outline,
               text: 'Delete',
-              color: SwapColors.danger,
-            ),
-          ),
-        if (status == ListingStatus.inTrade)
-          const PopupMenuItem(
-            enabled: false,
-            child: _MenuRow(
-              icon: Icons.lock_outline,
-              text: 'Locked while in escrow',
+              isDanger: true,
             ),
           ),
       ],
@@ -304,16 +298,18 @@ class _MoreMenu extends StatelessWidget {
 class _MenuRow extends StatelessWidget {
   final IconData icon;
   final String text;
-  final Color color;
+  final bool isDanger;
 
   const _MenuRow({
     required this.icon,
     required this.text,
-    this.color = SwapColors.ink,
+    this.isDanger = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
+    final color = isDanger ? c.danger : c.ink;
     return Row(
       children: [
         Icon(icon, size: 18, color: color),

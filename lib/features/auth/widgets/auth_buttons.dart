@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/swap_colors.dart';
 
-/// Full-width black call-to-action button ("Continue with Email →").
+/// Full-width primary call-to-action button ("Continue with Email →").
 /// Shows a spinner instead of the label while [isLoading] is true.
 class AuthPrimaryButton extends StatelessWidget {
   final String label;
@@ -19,24 +19,25 @@ class AuthPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return SizedBox(
       height: 50,
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: SwapColors.ink,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: SwapColors.inkSoft,
+          backgroundColor: c.ink,
+          foregroundColor: c.onInk,
+          disabledBackgroundColor: c.inkSoft,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
         child: isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: c.onInk,
                 ),
               )
             : Row(
@@ -62,9 +63,8 @@ class AuthPrimaryButton extends StatelessWidget {
 
 enum SocialProvider { google, apple }
 
-/// "Continue with Google" (white, outlined) and "Continue with Apple"
-/// (black) buttons. No brand assets are bundled yet, so Google uses a
-/// coloured "G" glyph as a placeholder logo.
+/// "Continue with Google" (surface, outlined) and "Continue with Apple"
+/// buttons.
 class SocialAuthButton extends StatelessWidget {
   final SocialProvider provider;
   final VoidCallback onPressed;
@@ -77,11 +77,12 @@ class SocialAuthButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final isApple = provider == SocialProvider.apple;
     final label = isApple ? 'Continue with Apple' : 'Continue with Google';
 
     final Widget logo = isApple
-        ? const Icon(Icons.apple, size: 22, color: Colors.white)
+        ? Icon(Icons.apple, size: 22, color: c.onInk)
         : const Text(
             'G',
             style: TextStyle(
@@ -96,10 +97,10 @@ class SocialAuthButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: isApple ? SwapColors.ink : Colors.white,
-          foregroundColor: isApple ? Colors.white : SwapColors.ink,
+          backgroundColor: isApple ? c.ink : c.surface,
+          foregroundColor: isApple ? c.onInk : c.ink,
           side: BorderSide(
-            color: isApple ? SwapColors.ink : SwapColors.border,
+            color: isApple ? c.ink : c.border,
           ),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -128,22 +129,23 @@ class OrDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Row(
       children: [
-        const Expanded(child: Divider(color: SwapColors.border)),
+        Expanded(child: Divider(color: c.border)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: SwapColors.muted,
+              color: c.muted,
               letterSpacing: 0.6,
             ),
           ),
         ),
-        const Expanded(child: Divider(color: SwapColors.border)),
+        Expanded(child: Divider(color: c.border)),
       ],
     );
   }
@@ -164,17 +166,18 @@ class AuthSwitchPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
           prompt,
-          style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+          style: TextStyle(fontSize: 13, color: c.muted),
         ),
         TextButton(
           onPressed: onTap,
           style: TextButton.styleFrom(
-            foregroundColor: SwapColors.ink,
+            foregroundColor: c.ink,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             minimumSize: const Size(0, 36),
           ),

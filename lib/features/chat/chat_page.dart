@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../core/config/supabase_config.dart';
+import '../../core/state/auth_provider.dart';
 import '../../core/state/blocked_users_store.dart';
 import '../../core/state/chat_provider.dart';
 import '../../core/state/provider_ext.dart';
+import '../../core/theme/swap_colors.dart';
+import '../../core/widgets/main_nav_wrapper.dart';
 import '../../core/widgets/user_avatar.dart';
 import 'data/mock_chat_data.dart';
 import 'models/chat_models.dart';
@@ -82,16 +85,19 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final chatProvider = maybeWatch<ChatProvider>(context);
+    final authProvider = maybeWatch<AuthProvider>(context);
     final allConversations = chatProvider?.conversations ?? _conversations;
     final pendingCount = allConversations.where((c) => c.isPendingOffer).length;
+    final completedCount = allConversations.where((c) => c.isCompleted).length;
     final items = _filterList(allConversations);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF111827),
+        backgroundColor: c.background,
+        foregroundColor: c.ink,
         elevation: 0,
         titleSpacing: 16,
         title: const Row(
@@ -114,21 +120,16 @@ class _ChatPageState extends State<ChatPage> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Refresh Chats',
-            icon: const Icon(Icons.refresh_rounded, size: 20),
-            onPressed: () async {
-              final provider = maybeRead<ChatProvider>(context);
-              if (provider != null) {
-                await provider.loadFromSupabase();
-              } else if (allConversations.isNotEmpty) {
-                _openChat(allConversations.first);
-              }
-            },
-          ),
-          const Padding(
-            padding: EdgeInsets.only(right: 14),
-            child: UserAvatar(size: 30),
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: GestureDetector(
+              onTap: () =>
+                  MainNavWrapper.switchTab(context, MainNavWrapper.profileTab),
+              child: UserAvatar(
+                imageUrl: authProvider?.currentUser.avatarUrl,
+                size: 32,
+              ),
+            ),
           ),
         ],
       ),
@@ -142,22 +143,22 @@ class _ChatPageState extends State<ChatPage> {
           TextField(
             controller: _searchController,
             onChanged: (value) => setState(() => _searchQuery = value),
+            style: TextStyle(fontSize: 14, color: c.ink),
             decoration: InputDecoration(
               hintText: 'Search conversations or items...',
-              hintStyle:
-                  const TextStyle(fontSize: 13.5, color: Color(0xFF9CA3AF)),
-              prefixIcon: const Icon(Icons.search, color: Color(0xFF6B7280)),
+              hintStyle: TextStyle(fontSize: 13.5, color: c.subtle),
+              prefixIcon: Icon(Icons.search, color: c.muted),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear, size: 18),
+                      icon: Icon(Icons.clear, size: 18, color: c.muted),
                       onPressed: () {
                         _searchController.clear();
                         setState(() => _searchQuery = '');
                       },
                     )
-                  : const Icon(Icons.tune, size: 18, color: Color(0xFF6B7280)),
+                  : null,
               filled: true,
-              fillColor: const Color(0xFFF3F4F6),
+              fillColor: c.fill,
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -186,6 +187,7 @@ class _ChatPageState extends State<ChatPage> {
                 const SizedBox(width: 8),
                 _FilterChipButton(
                   label: 'Completed Swaps',
+                  badgeCount: completedCount,
                   selected: _selectedFilter == ChatFilter.completedSwaps,
                   onTap: () =>
                       setState(() => _selectedFilter = ChatFilter.completedSwaps),
@@ -199,9 +201,9 @@ class _ChatPageState extends State<ChatPage> {
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF9FAFB),
+                color: c.surfaceAlt,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
+                border: Border.all(color: c.border),
               ),
               child: Row(
                 children: [
@@ -209,32 +211,32 @@ class _ChatPageState extends State<ChatPage> {
                     width: 34,
                     height: 34,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
+                      color: c.border,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(Icons.swap_horiz, size: 18),
+                    child: Icon(Icons.swap_horiz, size: 18, color: c.ink),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'ACTION REQUIRED · 1',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF6B7280),
+                            color: c.muted,
                           ),
                         ),
                         Text(
                           '$pendingCount Trade Proposal awaiting review',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF111827),
+                            color: c.ink,
                           ),
                         ),
                       ],
@@ -244,14 +246,14 @@ class _ChatPageState extends State<ChatPage> {
                   ElevatedButton(
                     onPressed: () {
                       final firstPending = allConversations.firstWhere(
-                        (c) => c.isPendingOffer,
+                        (conv) => conv.isPendingOffer,
                         orElse: () => allConversations.first,
                       );
                       _openChat(firstPending);
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF111827),
-                      foregroundColor: Colors.white,
+                      backgroundColor: c.ink,
+                      foregroundColor: c.onInk,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -270,16 +272,42 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
             ),
-          if (items.isEmpty)
+          if (chatProvider?.isLoading == true && allConversations.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (chatProvider?.errorMessage != null &&
+              allConversations.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),
               child: Center(
                 child: Column(
                   children: [
-                    const Icon(
+                    Text(
+                      chatProvider!.errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: c.danger),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: chatProvider.loadFromSupabase,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: Center(
+                child: Column(
+                  children: [
+                    Icon(
                       Icons.chat_bubble_outline_rounded,
                       size: 36,
-                      color: Color(0xFF9CA3AF),
+                      color: c.subtle,
                     ),
                     const SizedBox(height: 10),
                     Text(
@@ -287,7 +315,7 @@ class _ChatPageState extends State<ChatPage> {
                           ? 'No chats yet. Tap "Propose a Swap" on any item to start chatting!'
                           : 'No matching swap conversations found.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xFF6B7280)),
+                      style: TextStyle(color: c.muted),
                     ),
                   ],
                 ),
@@ -301,17 +329,17 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
           const SizedBox(height: 20),
-          const Center(
+          Center(
             child: Column(
               children: [
-                Icon(Icons.lock_outline, size: 16, color: Color(0xFF9CA3AF)),
-                SizedBox(height: 4),
+                Icon(Icons.lock_outline, size: 16, color: c.subtle),
+                const SizedBox(height: 4),
                 Text(
                   'SwapIt Protected Messaging',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF6B7280),
+                    color: c.muted,
                   ),
                 ),
               ],
@@ -340,12 +368,13 @@ class _FilterChipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF111827) : const Color(0xFFF3F4F6),
+          color: selected ? c.ink : c.fill,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
@@ -356,7 +385,7 @@ class _FilterChipButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : const Color(0xFF111827),
+                color: selected ? c.onInk : c.ink,
               ),
             ),
             if (badgeCount != null) ...[
@@ -364,7 +393,7 @@ class _FilterChipButton extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
-                  color: selected ? Colors.white : const Color(0xFF111827),
+                  color: selected ? c.onInk : c.ink,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -372,7 +401,7 @@ class _FilterChipButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: selected ? const Color(0xFF111827) : Colors.white,
+                    color: selected ? c.ink : c.onInk,
                   ),
                 ),
               ),
@@ -395,6 +424,7 @@ class _ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return ListenableBuilder(
       listenable: BlockedUsersStore.instance,
       builder: (context, _) {
@@ -426,130 +456,130 @@ class _ConversationTile extends StatelessWidget {
                                 conversation.displayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF111827),
+                                  color: c.ink,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              conversation.handle,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF9CA3AF),
+                            Flexible(
+                              child: Text(
+                                conversation.handle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.subtle,
+                                ),
                               ),
                             ),
-                            const Spacer(),
-                            Text(
-                              conversation.timeLabel,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                            if (!isBlocked &&
-                                (conversation.unreadCount > 0 ||
-                                    conversation.hasUnread)) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                constraints: const BoxConstraints(minWidth: 18),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF111827),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '${conversation.unreadCount > 0 ? conversation.unreadCount : 1}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                    height: 1.1,
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.fill,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isBlocked ? 'Blocked' : conversation.statusBadge,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
+                            if (!isBlocked &&
+                                conversation.isLastMessageFromMe) ...[
+                              Icon(
+                                conversation.isLastMessageRead
+                                    ? Icons.done_all_rounded
+                                    : Icons.check_rounded,
+                                size: 15,
+                                color: conversation.isLastMessageRead
+                                    ? const Color(0xFF2563EB)
+                                    : c.subtle,
                               ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF3F4F6),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Expanded(
                               child: Text(
                                 isBlocked
-                                    ? 'Blocked'
-                                    : conversation.statusBadge,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF111827),
+                                    ? 'Blocked · Tap to view'
+                                    : conversation.lastMessage,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: conversation.hasUnread && !isBlocked
+                                      ? c.ink
+                                      : c.muted,
+                                  fontWeight:
+                                      conversation.hasUnread && !isBlocked
+                                          ? FontWeight.w500
+                                          : FontWeight.normal,
                                 ),
                               ),
                             ),
-                            Text(
-                              conversation.swapPairLabel,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
                           ],
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          isBlocked
-                              ? 'Blocked · Tap to view'
-                              : conversation.lastMessage,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: conversation.hasUnread && !isBlocked
-                                ? const Color(0xFF111827)
-                                : const Color(0xFF6B7280),
-                            fontWeight: conversation.hasUnread && !isBlocked
-                                ? FontWeight.w500
-                                : FontWeight.normal,
-                          ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE5E7EB)),
-                    ),
-                    child: Text(
-                      conversation.itemTag,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF111827),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        conversation.timeLabel,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight:
+                              conversation.hasUnread && !isBlocked
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                          color: conversation.hasUnread && !isBlocked
+                              ? c.ink
+                              : c.muted,
+                        ),
                       ),
-                    ),
+                      if (!isBlocked &&
+                          (conversation.unreadCount > 0 ||
+                              conversation.hasUnread)) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6.5,
+                            vertical: 2.5,
+                          ),
+                          constraints: const BoxConstraints(minWidth: 20),
+                          decoration: BoxDecoration(
+                            color: c.ink,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${conversation.unreadCount > 0 ? conversation.unreadCount : 1}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.onInk,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),

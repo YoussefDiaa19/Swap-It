@@ -236,6 +236,7 @@ class _ReportsPageState extends State<ReportsPage> {
     required String body,
     required String action,
   }) async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -248,7 +249,7 @@ class _ReportsPageState extends State<ReportsPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: Text(action),
           ),
         ],
@@ -349,6 +350,7 @@ class _ReportsPageState extends State<ReportsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final visible = _visibleReports;
     // Falls back to the first report after a tab switch or a resolved report.
     final selected = visible.isEmpty
@@ -359,17 +361,17 @@ class _ReportsPageState extends State<ReportsPage> {
           );
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFB),
+      backgroundColor: c.surfaceAlt,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.surface,
         automaticallyImplyLeading: false,
         centerTitle: false,
         titleSpacing: 20,
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.swap_horiz_rounded, color: SwapColors.ink),
-            SizedBox(width: 14),
-            Text('SwapIt Admin'),
+            Icon(Icons.swap_horiz_rounded, color: c.ink),
+            const SizedBox(width: 14),
+            const Text('SwapIt Admin'),
           ],
         ),
         actions: [
@@ -379,7 +381,7 @@ class _ReportsPageState extends State<ReportsPage> {
             icon: Badge(
               smallSize: 7,
               isLabelVisible: _reports.isNotEmpty,
-              backgroundColor: SwapColors.danger,
+              backgroundColor: c.danger,
               child: const Icon(Icons.refresh_rounded),
             ),
           ),
@@ -393,13 +395,13 @@ class _ReportsPageState extends State<ReportsPage> {
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Reports & Moderation',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      color: SwapColors.ink,
+                      color: c.ink,
                       letterSpacing: -0.6,
                       height: 1.2,
                     ),
@@ -408,15 +410,15 @@ class _ReportsPageState extends State<ReportsPage> {
                 const SizedBox(width: 8),
                 _Pill(
                   text: '${_reports.length} Pending',
-                  background: SwapColors.ink,
-                  foreground: Colors.white,
+                  background: c.ink,
+                  foreground: c.onInk,
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            _buildTabs(),
+            _buildTabs(c),
             const SizedBox(height: 14),
-            if (visible.isEmpty) _buildEmptyState(),
+            if (visible.isEmpty) _buildEmptyState(c),
             for (final report in visible)
               _ReportCard(
                 report: report,
@@ -440,11 +442,11 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  Widget _buildTabs() {
+  Widget _buildTabs(SwapPalette c) {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: SwapColors.border,
+        color: c.border,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -455,7 +457,7 @@ class _ReportsPageState extends State<ReportsPage> {
                 selected: type == _tab,
                 button: true,
                 child: Material(
-                  color: type == _tab ? SwapColors.ink : Colors.transparent,
+                  color: type == _tab ? c.ink : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(8),
@@ -473,7 +475,7 @@ class _ReportsPageState extends State<ReportsPage> {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: type == _tab ? Colors.white : SwapColors.muted,
+                          color: type == _tab ? c.onInk : c.muted,
                         ),
                       ),
                     ),
@@ -486,27 +488,27 @@ class _ReportsPageState extends State<ReportsPage> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(SwapPalette c) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      decoration: _cardDecoration(),
-      child: const Column(
+      decoration: _cardDecoration(c),
+      child: Column(
         children: [
-          Icon(Icons.task_alt_rounded, size: 36, color: SwapColors.subtle),
-          SizedBox(height: 10),
+          Icon(Icons.task_alt_rounded, size: 36, color: c.subtle),
+          const SizedBox(height: 10),
           Text(
             'All caught up',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
             'There are no pending reports here.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: SwapColors.muted),
+            style: TextStyle(fontSize: 13, color: c.muted),
           ),
         ],
       ),
@@ -514,11 +516,12 @@ class _ReportsPageState extends State<ReportsPage> {
   }
 }
 
-BoxDecoration _cardDecoration({bool highlighted = false}) => BoxDecoration(
-      color: Colors.white,
+BoxDecoration _cardDecoration(SwapPalette c, {bool highlighted = false}) =>
+    BoxDecoration(
+      color: c.surface,
       borderRadius: BorderRadius.circular(12),
       border: Border.all(
-        color: highlighted ? SwapColors.ink : SwapColors.border,
+        color: highlighted ? c.ink : c.border,
         width: highlighted ? 1.5 : 1,
       ),
     );
@@ -534,12 +537,11 @@ class _Pill extends StatelessWidget {
     required this.foreground,
   });
 
-  /// Red for severe reasons, grey for the rest.
-  factory _Pill.reason(_Report report) => _Pill(
+  /// Red for severe reasons, neutral fill for the rest.
+  factory _Pill.reason(SwapPalette c, _Report report) => _Pill(
         text: report.reason,
-        background:
-            report.isSevere ? const Color(0xFFFEE2E2) : SwapColors.border,
-        foreground: report.isSevere ? SwapColors.danger : SwapColors.ink,
+        background: report.isSevere ? c.dangerFill : c.border,
+        foreground: report.isSevere ? c.danger : c.ink,
       );
 
   @override
@@ -575,6 +577,7 @@ class _ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: GestureDetector(
@@ -582,7 +585,7 @@ class _ReportCard extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: _cardDecoration(highlighted: isSelected),
+          decoration: _cardDecoration(c, highlighted: isSelected),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -591,14 +594,13 @@ class _ReportCard extends StatelessWidget {
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: _Pill.reason(report),
+                      child: _Pill.reason(c, report),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     report.timeAgo,
-                    style:
-                        const TextStyle(fontSize: 12, color: SwapColors.muted),
+                    style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                 ],
               ),
@@ -608,18 +610,17 @@ class _ReportCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Reported: ${report.reportedHandle}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     'By: ${report.reporterHandle}',
-                    style:
-                        const TextStyle(fontSize: 12, color: SwapColors.muted),
+                    style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                 ],
               ),
@@ -627,7 +628,7 @@ class _ReportCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: SwapColors.fill,
+                  color: c.fill,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(
@@ -635,18 +636,18 @@ class _ReportCard extends StatelessWidget {
                   children: [
                     Text(
                       report.subject,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       report.summary,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: SwapColors.muted,
+                        color: c.muted,
                         height: 1.35,
                       ),
                     ),
@@ -677,11 +678,12 @@ class _ReportInspector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
 
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(c),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -693,45 +695,45 @@ class _ReportInspector extends StatelessWidget {
                   children: [
                     Text(
                       'REPORT INSPECTOR • ${report.id}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       report.reportedHandle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              _Pill.reason(report),
+              _Pill.reason(c, report),
             ],
           ),
           const Divider(height: 24),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: SwapColors.fill,
+              color: c.fill,
               borderRadius: BorderRadius.circular(8),
             ),
             child: report.type == _ReportType.listing
-                ? _buildListing()
-                : _buildMessages(),
+                ? _buildListing(c)
+                : _buildMessages(c),
           ),
           const SizedBox(height: 12),
           Text(
             report.details,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
-              color: SwapColors.inkSoft,
+              color: c.inkSoft,
               height: 1.45,
             ),
           ),
@@ -742,8 +744,8 @@ class _ReportInspector extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: onSuspend,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: SwapColors.ink,
-                    side: const BorderSide(color: SwapColors.ink),
+                    foregroundColor: c.ink,
+                    side: BorderSide(color: c.ink),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     shape: shape,
                   ),
@@ -755,8 +757,8 @@ class _ReportInspector extends StatelessWidget {
                 child: TextButton(
                   onPressed: onDismiss,
                   style: TextButton.styleFrom(
-                    backgroundColor: SwapColors.fill,
-                    foregroundColor: SwapColors.ink,
+                    backgroundColor: c.fill,
+                    foregroundColor: c.ink,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     shape: shape,
                   ),
@@ -769,8 +771,8 @@ class _ReportInspector extends StatelessWidget {
           OutlinedButton(
             onPressed: onDelete,
             style: OutlinedButton.styleFrom(
-              foregroundColor: SwapColors.danger,
-              side: const BorderSide(color: SwapColors.danger),
+              foregroundColor: c.danger,
+              side: BorderSide(color: c.danger),
               shape: shape,
             ),
             child: const Text('Delete User'),
@@ -780,7 +782,7 @@ class _ReportInspector extends StatelessWidget {
     );
   }
 
-  Widget _buildListing() {
+  Widget _buildListing(SwapPalette c) {
     return Row(
       children: [
         SwapItemImage(
@@ -796,18 +798,17 @@ class _ReportInspector extends StatelessWidget {
             children: [
               Text(
                 report.subject,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w700,
-                  color: SwapColors.ink,
+                  color: c.ink,
                 ),
               ),
               if (report.estimatedValue != null) ...[
                 const SizedBox(height: 2),
                 Text(
                   report.estimatedValue!,
-                  style:
-                      const TextStyle(fontSize: 12, color: SwapColors.inkSoft),
+                  style: TextStyle(fontSize: 12, color: c.inkSoft),
                 ),
               ],
             ],
@@ -818,16 +819,16 @@ class _ReportInspector extends StatelessWidget {
   }
 
   /// The reported chat messages, shown as bubbles.
-  Widget _buildMessages() {
+  Widget _buildMessages(SwapPalette c) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           report.subject,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: SwapColors.muted,
+            color: c.muted,
           ),
         ),
         for (final message in report.messages)
@@ -835,13 +836,13 @@ class _ReportInspector extends StatelessWidget {
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: c.surface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: SwapColors.border),
+              border: Border.all(color: c.border),
             ),
             child: Text(
               message,
-              style: const TextStyle(fontSize: 13, color: SwapColors.ink),
+              style: TextStyle(fontSize: 13, color: c.ink),
             ),
           ),
       ],

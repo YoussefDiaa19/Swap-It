@@ -52,30 +52,31 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
     await maybeRead<AuthProvider>(context)?.signOut();
   }
 
-  InputDecoration _dropdownDecoration(String hint) {
+  InputDecoration _dropdownDecoration(SwapPalette c, String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 14, color: SwapColors.subtle),
+      hintStyle: TextStyle(fontSize: 14, color: c.subtle),
       filled: true,
-      fillColor: SwapColors.fill,
+      fillColor: c.fill,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: SwapColors.border),
+        borderSide: BorderSide(color: c.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: SwapColors.border),
+        borderSide: BorderSide(color: c.border),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: c.background,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -90,33 +91,33 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
                       child: Container(
                         width: 52,
                         height: 52,
-                        decoration: const BoxDecoration(
-                          color: SwapColors.fill,
+                        decoration: BoxDecoration(
+                          color: c.fill,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.location_on_outlined,
                           size: 26,
-                          color: SwapColors.ink,
+                          color: c.ink,
                         ),
                       ),
                     ),
                     const SizedBox(height: 18),
-                    const Text(
+                    Text(
                       'My Location',
                       style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w800,
-                        color: SwapColors.ink,
+                        color: c.ink,
                         letterSpacing: -0.6,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Choose your city and area in Egypt so nearby traders know where you can swap. Setting your location is required before browsing or listing.',
                       style: TextStyle(
                         fontSize: 14,
-                        color: SwapColors.muted,
+                        color: c.muted,
                         height: 1.45,
                       ),
                     ),
@@ -126,35 +127,36 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
                         padding: const EdgeInsets.all(12),
                         margin: const EdgeInsets.only(bottom: 16),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFEF2F2),
+                          color: c.dangerFill,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFFECACA)),
+                          border: Border.all(color: c.dangerBorder),
                         ),
                         child: Text(
                           _errorText!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: SwapColors.danger,
+                            color: c.danger,
                           ),
                         ),
                       ),
                     ],
-                    const Text(
+                    Text(
                       'City / Governorate',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
                       initialValue: _selectedCity,
                       isExpanded: true,
-                      decoration: _dropdownDecoration('Select your city'),
+                      dropdownColor: c.surface,
+                      decoration: _dropdownDecoration(c, 'Select your city'),
                       items: egyptCities
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map((city) => DropdownMenuItem(value: city, child: Text(city)))
                           .toList(),
                       onChanged: (city) {
                         setState(() {
@@ -165,12 +167,12 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
                       },
                     ),
                     const SizedBox(height: 18),
-                    const Text(
+                    Text(
                       'Area / District',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -178,7 +180,9 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
                       key: ValueKey('area_$_selectedCity'),
                       initialValue: _selectedArea,
                       isExpanded: true,
+                      dropdownColor: c.surface,
                       decoration: _dropdownDecoration(
+                        c,
                         _selectedCity == null
                             ? 'Select a city first'
                             : 'Select your area',
@@ -201,19 +205,19 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
                       child: ElevatedButton(
                         onPressed: _saving ? null : _saveLocation,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: SwapColors.ink,
-                          foregroundColor: Colors.white,
+                          backgroundColor: c.ink,
+                          foregroundColor: c.onInk,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: _saving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.white,
+                                  color: c.onInk,
                                 ),
                               )
                             : const Text(
@@ -229,7 +233,7 @@ class _LocationSetupPageState extends State<LocationSetupPage> {
                     TextButton(
                       onPressed: _saving ? null : _signOut,
                       style: TextButton.styleFrom(
-                        foregroundColor: SwapColors.muted,
+                        foregroundColor: c.muted,
                       ),
                       child: const Text('Use a different account'),
                     ),

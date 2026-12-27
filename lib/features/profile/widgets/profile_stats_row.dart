@@ -1,95 +1,40 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/swap_colors.dart';
 
-/// The four stat boxes (LISTED / SWAPS / REVS / ESCROW) and the
-/// "100% Escrow Protection Verified · LEVEL 3" strip underneath.
+/// The stat boxes (LISTED / SWAPS) shown below the profile header.
 class ProfileStatsRow extends StatelessWidget {
   final int listedCount;
   final int swapsCount;
-  final double rating;
-  final int reviewsCount;
-  final bool escrowVerified;
-  final int trustLevel;
 
   const ProfileStatsRow({
     super.key,
     required this.listedCount,
     required this.swapsCount,
-    required this.rating,
-    required this.reviewsCount,
-    required this.escrowVerified,
-    required this.trustLevel,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final c = context.swapColors;
+    final valueStyle = TextStyle(
+      fontSize: 17,
+      fontWeight: FontWeight.w800,
+      color: c.ink,
+    );
+
+    return Row(
       children: [
-        Row(
-          children: [
-            _StatBox(value: Text('$listedCount', style: _valueStyle), label: 'LISTED'),
-            const SizedBox(width: 8),
-            _StatBox(value: Text('$swapsCount', style: _valueStyle), label: 'SWAPS'),
-            const SizedBox(width: 8),
-            _StatBox(
-              value: Text('${rating.toStringAsFixed(1)} ★', style: _valueStyle),
-              label: '$reviewsCount REVS',
-            ),
-            const SizedBox(width: 8),
-            _StatBox(
-              value: Icon(
-                escrowVerified ? Icons.verified_user_outlined : Icons.shield_outlined,
-                size: 20,
-                color: SwapColors.ink,
-              ),
-              label: 'ESCROW',
-            ),
-          ],
+        _StatBox(
+          value: Text('$listedCount', style: valueStyle),
+          label: 'LISTED',
         ),
-        if (escrowVerified) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: SwapColors.fill,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.shield, size: 16, color: SwapColors.ink),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    '100% Escrow Protection Verified',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: SwapColors.ink,
-                    ),
-                  ),
-                ),
-                Text(
-                  'LEVEL $trustLevel',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: SwapColors.muted,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        const SizedBox(width: 10),
+        _StatBox(
+          value: Text('$swapsCount', style: valueStyle),
+          label: 'SWAPS',
+        ),
       ],
     );
   }
-
-  static const TextStyle _valueStyle = TextStyle(
-    fontSize: 17,
-    fontWeight: FontWeight.w800,
-    color: SwapColors.ink,
-  );
 }
 
 class _StatBox extends StatelessWidget {
@@ -100,11 +45,12 @@ class _StatBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Expanded(
       child: Container(
         height: 62,
         decoration: BoxDecoration(
-          color: SwapColors.fill,
+          color: c.fill,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
@@ -115,10 +61,10 @@ class _StatBox extends StatelessWidget {
             FittedBox(
               child: Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
-                  color: SwapColors.muted,
+                  color: c.muted,
                   letterSpacing: 0.5,
                 ),
               ),

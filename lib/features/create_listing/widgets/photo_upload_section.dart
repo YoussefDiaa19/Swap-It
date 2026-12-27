@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 import '../../home/widgets/swap_item_image.dart';
 
 /// Photo upload strip displaying real picked photos (from Camera or Gallery)
@@ -19,20 +20,21 @@ class PhotoUploadSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return SizedBox(
       height: 96,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          if (photoPaths.length < maxPhotos) _buildAddTile(),
+          if (photoPaths.length < maxPhotos) _buildAddTile(c),
           for (int i = 0; i < photoPaths.length; i++)
-            _buildPhotoTile(i, photoPaths[i]),
+            _buildPhotoTile(c, i, photoPaths[i]),
         ],
       ),
     );
   }
 
-  Widget _buildAddTile() {
+  Widget _buildAddTile(SwapPalette c) {
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: InkWell(
@@ -41,21 +43,21 @@ class PhotoUploadSection extends StatelessWidget {
         child: Container(
           width: 96,
           decoration: BoxDecoration(
-            color: const Color(0xFFF9FAFB),
+            color: c.surfaceAlt,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFD1D5DB)),
+            border: Border.all(color: c.borderStrong),
           ),
-          child: const Column(
+          child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.add_a_photo_outlined, color: Color(0xFF4B5563)),
-              SizedBox(height: 6),
+              Icon(Icons.add_a_photo_outlined, color: c.inkSoft),
+              const SizedBox(height: 6),
               Text(
                 'Add photo',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF4B5563),
+                  color: c.inkSoft,
                 ),
               ),
             ],
@@ -65,7 +67,7 @@ class PhotoUploadSection extends StatelessWidget {
     );
   }
 
-  Widget _buildPhotoTile(int index, String path) {
+  Widget _buildPhotoTile(SwapPalette c, int index, String path) {
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: Stack(
@@ -74,9 +76,9 @@ class PhotoUploadSection extends StatelessWidget {
             width: 96,
             height: 96,
             decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
+              color: c.fill,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
+              border: Border.all(color: c.border),
             ),
             child: SwapItemImage(
               imageUrl: path,
@@ -95,14 +97,14 @@ class PhotoUploadSection extends StatelessWidget {
               child: Container(
                 width: 22,
                 height: 22,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF111827),
+                decoration: BoxDecoration(
+                  color: c.ink,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.close_rounded,
                   size: 14,
-                  color: Colors.white,
+                  color: c.onInk,
                 ),
               ),
             ),

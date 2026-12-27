@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/config/supabase_config.dart';
 import '../../core/state/auth_provider.dart';
+import '../../core/state/chat_provider.dart';
 import '../../core/state/listings_provider.dart';
 import '../../core/state/provider_ext.dart';
 import '../../core/theme/swap_colors.dart';
@@ -16,7 +17,6 @@ import 'models/my_listing.dart';
 import 'models/user_profile.dart';
 import 'saved_drafts_page.dart';
 import 'settings_page.dart';
-import 'widgets/listing_tab_bar.dart';
 import 'widgets/listings_empty_state.dart';
 import 'widgets/my_listing_card.dart';
 import 'widgets/profile_drawer.dart';
@@ -24,16 +24,6 @@ import 'widgets/profile_header.dart';
 import 'widgets/profile_stats_row.dart';
 
 /// "My Profile" tab.
-///
-/// Layout (top → bottom), following the profile mockup:
-/// - App bar: @username ✓ + ☰ (opens [ProfileDrawer] on the right)
-/// - [ProfileHeader]: avatar, name, location, bio
-/// - [ProfileStatsRow]: listed / swaps / rating / escrow
-/// - "List New Item" + share buttons
-/// - [ListingTabBar]: Active Listed / Trading Vault / Trade History
-/// - Grid of [MyListingCard]s for the selected tab
-///
-/// All data is local mock state until Supabase is plugged in.
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -47,7 +37,6 @@ class _ProfilePageState extends State<ProfilePage> {
   UserProfile _fallbackUser = mockCurrentUser;
   final List<MyListing> _fallbackListings =
       SupabaseConfig.isInitialized ? [] : List.of(mockMyListings);
-  ListingStatus _selectedTab = ListingStatus.active;
   bool _sortAlphabetically = false;
 
   UserProfile get _currentUser =>
@@ -56,7 +45,7 @@ class _ProfilePageState extends State<ProfilePage> {
   // ---------------------------------------------------------------- data
 
   List<MyListing> _visibleListingsFor(List<MyListing> source) {
-    final list = source.where((l) => l.status == _selectedTab).toList();
+    final list = source.where((l) => l.status == ListingStatus.active).toList();
     if (_sortAlphabetically) {
       list.sort((a, b) =>
           a.item.title.toLowerCase().compareTo(b.item.title.toLowerCase()));
@@ -65,11 +54,6 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     return list;
   }
-
-  Map<ListingStatus, int> _countsFor(List<MyListing> source) => {
-        for (final status in ListingStatus.values)
-          status: source.where((l) => l.status == status).length,
-      };
 
   // ----------------------------------------------------------- navigation
 
@@ -101,7 +85,6 @@ class _ProfilePageState extends State<ProfilePage> {
       });
     }
     setState(() {
-      _selectedTab = ListingStatus.active;
       _sortAlphabetically = false;
     });
   }
@@ -125,6 +108,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _confirmLogOut() async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -139,7 +123,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: const Text('Log Out'),
           ),
         ],
@@ -177,9 +161,9 @@ class _ProfilePageState extends State<ProfilePage> {
         _replaceListing(
           listing,
           ListingStatus.swapped,
-          tradePartner: 'Offline trade',
+          tradePartner: 'Completed swap',
         );
-        _showSnack('"${listing.item.title}" moved to Trade History');
+        _showSnack('"${listing.item.title}" marked as swapped');
       case ListingAction.relist:
         _replaceListing(listing, ListingStatus.active);
         _showSnack('"${listing.item.title}" is active again');
@@ -189,6 +173,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _deleteListing(MyListing listing) async {
+    final c = context.swapColors;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -201,7 +186,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: SwapColors.danger),
+            style: TextButton.styleFrom(foregroundColor: c.danger),
             child: const Text('Delete'),
           ),
         ],
@@ -252,17 +237,21 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final user = maybeWatch<AuthProvider>(context)?.currentUser ?? _fallbackUser;
     final listings =
         maybeWatch<ListingsProvider>(context)?.myListings ?? _fallbackListings;
+    final chatProvider = maybeWatch<ChatProvider>(context);
+    final completedSwaps = chatProvider != null
+        ? chatProvider.completedSwapsCount
+        : user.swapsCompleted;
     final visible = _visibleListingsFor(listings);
-    final counts = _countsFor(listings);
 
     return Scaffold(
       key: _scaffoldKey,
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.background,
         automaticallyImplyLeading: false,
         centerTitle: false,
         titleSpacing: 16,
@@ -273,16 +262,16 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Text(
                 '@${user.username}',
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: SwapColors.ink,
+                  color: c.ink,
                 ),
               ),
             ),
             if (user.isVerified) ...[
               const SizedBox(width: 4),
-              const Icon(Icons.verified, size: 17, color: SwapColors.ink),
+              Icon(Icons.verified, size: 17, color: c.ink),
             ],
           ],
         ),
@@ -297,6 +286,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       endDrawer: ProfileDrawer(
         user: user,
+        swapsCompleted: completedSwaps,
         onEditProfile: () => _fromDrawer(_openEditProfile),
         onSettings: () => _fromDrawer(() => _push(const SettingsPage())),
         onPrivacyPolicy: () => _fromDrawer(() => _push(LegalPage.privacy())),
@@ -315,23 +305,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   ProfileHeader(user: user, onAvatarTap: _openEditProfile),
                   const SizedBox(height: 16),
                   ProfileStatsRow(
-                    listedCount: counts[ListingStatus.active] ?? 0,
-                    swapsCount: user.swapsCompleted,
-                    rating: user.rating,
-                    reviewsCount: user.reviewsCount,
-                    escrowVerified: user.isVerified,
-                    trustLevel: user.trustLevel,
+                    listedCount: visible.length,
+                    swapsCount: completedSwaps,
                   ),
                   const SizedBox(height: 14),
-                  _buildActionButtons(),
+                  _buildActionButtons(c),
                   const SizedBox(height: 18),
-                  ListingTabBar(
-                    selected: _selectedTab,
-                    counts: counts,
-                    onChanged: (status) => setState(() => _selectedTab = status),
-                  ),
-                  const SizedBox(height: 18),
-                  _buildSectionHeader(visible.length),
+                  _buildSectionHeader(c, visible.length),
                   const SizedBox(height: 12),
                 ],
               ),
@@ -340,7 +320,7 @@ class _ProfilePageState extends State<ProfilePage> {
           if (visible.isEmpty)
             SliverToBoxAdapter(
               child: ListingsEmptyState(
-                status: _selectedTab,
+                status: ListingStatus.active,
                 onCreateListing: _openCreateListing,
               ),
             )
@@ -380,7 +360,7 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildActionButtons() {
+  Widget _buildActionButtons(SwapPalette c) {
     return Row(
       children: [
         Expanded(
@@ -389,8 +369,8 @@ class _ProfilePageState extends State<ProfilePage> {
             child: ElevatedButton.icon(
               onPressed: _openCreateListing,
               style: ElevatedButton.styleFrom(
-                backgroundColor: SwapColors.ink,
-                foregroundColor: Colors.white,
+                backgroundColor: c.ink,
+                foregroundColor: c.onInk,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -411,8 +391,8 @@ class _ProfilePageState extends State<ProfilePage> {
             tooltip: 'Saved Drafts',
             onPressed: () => _push(const SavedDraftsPage()),
             style: IconButton.styleFrom(
-              backgroundColor: SwapColors.fill,
-              foregroundColor: SwapColors.ink,
+              backgroundColor: c.fill,
+              foregroundColor: c.ink,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -428,8 +408,8 @@ class _ProfilePageState extends State<ProfilePage> {
             tooltip: 'Share profile',
             onPressed: _shareProfile,
             style: IconButton.styleFrom(
-              backgroundColor: SwapColors.fill,
-              foregroundColor: SwapColors.ink,
+              backgroundColor: c.fill,
+              foregroundColor: c.ink,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -441,26 +421,26 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildSectionHeader(int shownCount) {
+  Widget _buildSectionHeader(SwapPalette c, int shownCount) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Expanded(
           child: Text.rich(
             TextSpan(
-              text: _selectedTab.sectionTitle,
-              style: const TextStyle(
+              text: 'My Listed Items',
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
               children: [
                 TextSpan(
                   text: '  ($shownCount shown)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w400,
-                    color: SwapColors.muted,
+                    color: c.muted,
                   ),
                 ),
               ],
@@ -479,14 +459,14 @@ class _ProfilePageState extends State<ProfilePage> {
               children: [
                 Text(
                   _sortAlphabetically ? 'A – Z' : 'Recently Added',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: SwapColors.inkSoft,
+                    color: c.inkSoft,
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.swap_vert_rounded, size: 16, color: SwapColors.inkSoft),
+                Icon(Icons.swap_vert_rounded, size: 16, color: c.inkSoft),
               ],
             ),
           ),

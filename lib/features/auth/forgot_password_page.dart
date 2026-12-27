@@ -122,10 +122,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.background,
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -140,10 +141,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: switch (_step) {
-                _ForgotStep.requestEmail => _buildEmailStep(),
-                _ForgotStep.emailSent => _buildEmailSentStep(),
-                _ForgotStep.directChange => _buildDirectPasswordStep(),
-                _ForgotStep.done => _buildSuccessState(),
+                _ForgotStep.requestEmail => _buildEmailStep(c),
+                _ForgotStep.emailSent => _buildEmailSentStep(c),
+                _ForgotStep.directChange => _buildDirectPasswordStep(c),
+                _ForgotStep.done => _buildSuccessState(c),
               },
             ),
           ),
@@ -152,31 +153,31 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     );
   }
 
-  Widget _errorBanner() {
+  Widget _errorBanner(SwapPalette c) {
     if (_errorText == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
+          color: c.dangerFill,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFFECACA)),
+          border: Border.all(color: c.dangerBorder),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline_rounded,
               size: 18,
-              color: SwapColors.danger,
+              color: c.danger,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _errorText!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: SwapColors.danger,
+                  color: c.danger,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -187,7 +188,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     );
   }
 
-  Widget _buildEmailStep() {
+  Widget _buildEmailStep(SwapPalette c) {
     return Form(
       key: _emailFormKey,
       child: Column(
@@ -198,38 +199,38 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             child: Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(
-                color: SwapColors.fill,
+              decoration: BoxDecoration(
+                color: c.fill,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.lock_reset_rounded,
-                color: SwapColors.ink,
+                color: c.ink,
                 size: 22,
               ),
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Reset your password',
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
               letterSpacing: -0.6,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             "Enter the email tied to your SwapIt account and we'll send you a reset link. Open the link on this Android phone to set your new password.",
             style: TextStyle(
               fontSize: 14,
-              color: SwapColors.muted,
+              color: c.muted,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 22),
-          _errorBanner(),
+          _errorBanner(c),
           AuthTextField(
             label: 'Email',
             hint: 'alex@example.com',
@@ -251,7 +252,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     );
   }
 
-  Widget _buildEmailSentStep() {
+  Widget _buildEmailSentStep(SwapPalette c) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -259,34 +260,34 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           child: Container(
             width: 64,
             height: 64,
-            decoration: const BoxDecoration(
-              color: Color(0xFFECFDF5),
+            decoration: BoxDecoration(
+              color: c.successFill,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.mark_email_read_outlined,
-              color: SwapColors.success,
+              color: c.success,
               size: 32,
             ),
           ),
         ),
         const SizedBox(height: 20),
-        const Text(
+        Text(
           'Check your email',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w800,
-            color: SwapColors.ink,
+            color: c.ink,
           ),
         ),
         const SizedBox(height: 8),
         Text(
           'We sent a password reset link to ${_emailController.text.trim()}. Open the email on this Android device and tap "Reset Password" to choose a new password.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
-            color: SwapColors.muted,
+            color: c.muted,
             height: 1.45,
           ),
         ),
@@ -298,39 +299,39 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         const SizedBox(height: 10),
         TextButton(
           onPressed: () => setState(() => _step = _ForgotStep.requestEmail),
-          style: TextButton.styleFrom(foregroundColor: SwapColors.inkSoft),
+          style: TextButton.styleFrom(foregroundColor: c.inkSoft),
           child: const Text('Try another email'),
         ),
       ],
     );
   }
 
-  Widget _buildDirectPasswordStep() {
+  Widget _buildDirectPasswordStep(SwapPalette c) {
     return Form(
       key: _passwordFormKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Set new password',
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
-              color: SwapColors.ink,
+              color: c.ink,
               letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Enter a strong new password for your SwapIt account.',
             style: TextStyle(
               fontSize: 13.5,
-              color: SwapColors.muted,
+              color: c.muted,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 20),
-          _errorBanner(),
+          _errorBanner(c),
           AuthTextField(
             label: 'New Password',
             hint: 'At least 8 characters',
@@ -363,7 +364,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     );
   }
 
-  Widget _buildSuccessState() {
+  Widget _buildSuccessState(SwapPalette c) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -371,34 +372,34 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
           child: Container(
             width: 64,
             height: 64,
-            decoration: const BoxDecoration(
-              color: Color(0xFFECFDF5),
+            decoration: BoxDecoration(
+              color: c.successFill,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.check_circle_outline_rounded,
-              color: SwapColors.success,
+              color: c.success,
               size: 32,
             ),
           ),
         ),
         const SizedBox(height: 20),
-        const Text(
+        Text(
           'Password updated',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w800,
-            color: SwapColors.ink,
+            color: c.ink,
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Your password has been updated. You can now use your new password on SwapIt.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,
-            color: SwapColors.muted,
+            color: c.muted,
             height: 1.45,
           ),
         ),

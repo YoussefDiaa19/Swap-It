@@ -8,79 +8,89 @@ import '../theme/swap_colors.dart';
 /// Returns the picked local file path (via [XFile.path]), or `null` if cancelled
 /// or unavailable.
 Future<String?> showPhotoSourceSheet(BuildContext context) async {
+  final c = context.swapColors;
   final messenger = ScaffoldMessenger.of(context);
   final source = await showModalBottomSheet<ImageSource>(
     context: context,
     showDragHandle: true,
-    backgroundColor: Colors.white,
+    backgroundColor: c.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Add Photo',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: SwapColors.ink,
-              ),
-            ),
-            const SizedBox(height: 12),
-            ListTile(
-              leading: Container(
-                width: 40,
-                height: 40,
-                decoration: const BoxDecoration(
-                  color: SwapColors.fill,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.photo_camera_outlined,
-                  color: SwapColors.ink,
+    builder: (ctx) {
+      final sheetColors = ctx.swapColors;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Add Photo',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: sheetColors.ink,
                 ),
               ),
-              title: const Text(
-                'Take Photo with Camera',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                'Use your device camera',
-                style: TextStyle(fontSize: 12, color: SwapColors.muted),
-              ),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
-            ),
-            ListTile(
-              leading: Container(
-                width: 40,
-                height: 40,
-                decoration: const BoxDecoration(
-                  color: SwapColors.fill,
-                  shape: BoxShape.circle,
+              const SizedBox(height: 12),
+              ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: sheetColors.fill,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.photo_camera_outlined,
+                    color: sheetColors.ink,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.photo_library_outlined,
-                  color: SwapColors.ink,
+                title: Text(
+                  'Take Photo with Camera',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: sheetColors.ink,
+                  ),
                 ),
+                subtitle: Text(
+                  'Use your device camera',
+                  style: TextStyle(fontSize: 12, color: sheetColors.muted),
+                ),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
               ),
-              title: const Text(
-                'Choose from Gallery',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: sheetColors.fill,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.photo_library_outlined,
+                    color: sheetColors.ink,
+                  ),
+                ),
+                title: Text(
+                  'Choose from Gallery',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: sheetColors.ink,
+                  ),
+                ),
+                subtitle: Text(
+                  'Pick an existing image from your device',
+                  style: TextStyle(fontSize: 12, color: sheetColors.muted),
+                ),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
-              subtitle: const Text(
-                'Pick an existing image from your device',
-                style: TextStyle(fontSize: 12, color: SwapColors.muted),
-              ),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 
   if (source == null) return null;

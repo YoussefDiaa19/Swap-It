@@ -10,13 +10,14 @@ class BlockedAccountsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final store = BlockedUsersStore.instance;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: SwapColors.ink,
+        backgroundColor: c.background,
+        foregroundColor: c.ink,
         elevation: 0,
         title: const Text('Blocked Accounts'),
       ),
@@ -25,37 +26,37 @@ class BlockedAccountsPage extends StatelessWidget {
         builder: (context, _) {
           final blockedUsers = store.users;
           if (blockedUsers.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(32),
+                padding: const EdgeInsets.all(32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     CircleAvatar(
                       radius: 32,
-                      backgroundColor: SwapColors.fill,
+                      backgroundColor: c.fill,
                       child: Icon(
                         Icons.block_rounded,
                         size: 30,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
-                    SizedBox(height: 16),
+                    const SizedBox(height: 16),
                     Text(
                       'No blocked accounts',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: SwapColors.ink,
+                        color: c.ink,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
                       'Accounts you block from chat will show up here.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                     ),
                   ],
@@ -76,9 +77,9 @@ class BlockedAccountsPage extends StatelessWidget {
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: c.surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: SwapColors.border),
+                  border: Border.all(color: c.border),
                 ),
                 child: Row(
                   children: [
@@ -95,18 +96,18 @@ class BlockedAccountsPage extends StatelessWidget {
                             user.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: SwapColors.ink,
+                              color: c.ink,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             user.handle,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
-                              color: SwapColors.muted,
+                              color: c.muted,
                             ),
                           ),
                         ],
@@ -125,8 +126,8 @@ class BlockedAccountsPage extends StatelessWidget {
                           );
                       },
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: SwapColors.ink,
-                        side: const BorderSide(color: SwapColors.border),
+                        foregroundColor: c.ink,
+                        side: BorderSide(color: c.border),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 8,

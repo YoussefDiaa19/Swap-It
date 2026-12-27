@@ -274,6 +274,23 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Clears the device's FCM token from `profiles` when notifications are disabled.
+  Future<void> clearFcmToken() async {
+    _pendingFcmToken = null;
+    final client = SupabaseConfig.clientOrNull;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return;
+
+    try {
+      await client.from('profiles').update({
+        'fcm_token': null,
+        'updated_at': DateTime.now().toIso8601String(),
+      }).eq('id', userId);
+    } catch (e) {
+      debugPrint('Clear FCM token skipped: $e');
+    }
+  }
+
   Future<AuthResult> signIn({
     required String email,
     required String password,

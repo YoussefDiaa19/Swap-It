@@ -15,6 +15,7 @@ class ListingsEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     final (IconData icon, String title, String body) = switch (status) {
       ListingStatus.active => (
           Icons.inventory_2_outlined,
@@ -37,34 +38,34 @@ class ListingsEmptyState extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
       decoration: BoxDecoration(
-        color: SwapColors.fill,
+        color: c.fill,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         children: [
-          Icon(icon, size: 36, color: SwapColors.subtle),
+          Icon(icon, size: 36, color: c.subtle),
           const SizedBox(height: 12),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: SwapColors.ink,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             body,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+            style: TextStyle(fontSize: 13, color: c.muted),
           ),
           if (status == ListingStatus.active) ...[
             const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: onCreateListing,
               style: OutlinedButton.styleFrom(
-                foregroundColor: SwapColors.ink,
-                side: const BorderSide(color: SwapColors.ink),
+                foregroundColor: c.ink,
+                side: BorderSide(color: c.ink),
               ),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('List an item'),

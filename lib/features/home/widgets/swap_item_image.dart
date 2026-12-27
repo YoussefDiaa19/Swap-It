@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
 /// Reusable item image component supporting network URLs, local camera/gallery
 /// file paths, and a clean placeholder fallback.
@@ -24,6 +25,7 @@ class SwapItemImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     Widget imageWidget;
 
     if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
@@ -35,19 +37,20 @@ class SwapItemImage extends StatelessWidget {
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return _buildPlaceholderContainer(
-            child: const Center(
+            c,
+            child: Center(
               child: SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Color(0xFF9CA3AF),
+                  color: c.subtle,
                 ),
               ),
             ),
           );
         },
-        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+        errorBuilder: (context, error, stackTrace) => _buildFallback(c),
       );
     } else if (imageUrl.isNotEmpty && !kIsWeb && File(imageUrl).existsSync()) {
       imageWidget = Image.file(
@@ -55,10 +58,10 @@ class SwapItemImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+        errorBuilder: (context, error, stackTrace) => _buildFallback(c),
       );
     } else {
-      imageWidget = _buildFallback();
+      imageWidget = _buildFallback(c);
     }
 
     if (borderRadius != null) {
@@ -71,25 +74,25 @@ class SwapItemImage extends StatelessWidget {
     return imageWidget;
   }
 
-  Widget _buildPlaceholderContainer({required Widget child}) {
+  Widget _buildPlaceholderContainer(SwapPalette c, {required Widget child}) {
     return Container(
       width: width,
       height: height,
-      color: const Color(0xFFF3F4F6),
+      color: c.fill,
       child: child,
     );
   }
 
-  Widget _buildFallback() {
+  Widget _buildFallback(SwapPalette c) {
     return Container(
       width: width,
       height: height,
-      color: const Color(0xFFF3F4F6),
+      color: c.fill,
       child: Center(
         child: Icon(
           fallbackIcon,
           size: 36,
-          color: const Color(0xFF9CA3AF),
+          color: c.subtle,
         ),
       ),
     );

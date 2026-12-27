@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
 /// Shown when the user has not saved any items yet.
 class FavoritesEmptyState extends StatelessWidget {
@@ -11,6 +12,7 @@ class FavoritesEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -20,38 +22,42 @@ class FavoritesEmptyState extends StatelessWidget {
             Container(
               width: 88,
               height: 88,
-              decoration: const BoxDecoration(
-                color: Color(0xFFF3F4F6),
+              decoration: BoxDecoration(
+                color: c.fill,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.favorite_border_rounded,
                 size: 40,
-                color: Color(0xFF9CA3AF),
+                color: c.subtle,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'No saved items yet',
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFF111827),
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Tap the heart on any item to save it here for later.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
-                color: Color(0xFF6B7280),
+                color: c.muted,
                 height: 1.4,
               ),
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: onListItemTap,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.onInk,
+              ),
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('List an Item'),
             ),

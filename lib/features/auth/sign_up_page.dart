@@ -142,10 +142,11 @@ class _SignUpPageState extends State<SignUpPage> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: c.background,
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_rounded),
@@ -165,21 +166,21 @@ class _SignUpPageState extends State<SignUpPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
+                      Text(
                         'Create your account',
                         style: TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.w800,
-                          color: SwapColors.ink,
+                          color: c.ink,
                           letterSpacing: -0.6,
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Join SwapIt to list your gear, save favorites and trade with verified people.',
                         style: TextStyle(
                           fontSize: 14,
-                          color: SwapColors.muted,
+                          color: c.muted,
                           height: 1.4,
                         ),
                       ),
@@ -188,24 +189,24 @@ class _SignUpPageState extends State<SignUpPage> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
+                            color: c.dangerFill,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFECACA)),
+                            border: Border.all(color: c.dangerBorder),
                           ),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.error_outline_rounded,
                                 size: 18,
-                                color: SwapColors.danger,
+                                color: c.danger,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   _errorText!,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
-                                    color: SwapColors.danger,
+                                    color: c.danger,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -311,6 +312,7 @@ class _TermsCheckbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return FormField<bool>(
       initialValue: false,
       validator: (value) =>
@@ -322,18 +324,19 @@ class _TermsCheckbox extends StatelessWidget {
             children: [
               Checkbox(
                 value: field.value ?? false,
-                activeColor: SwapColors.ink,
+                activeColor: c.ink,
+                checkColor: c.onInk,
                 onChanged: field.didChange,
               ),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'I agree to the Terms & Conditions and Privacy Policy',
-                  style: TextStyle(fontSize: 13, color: SwapColors.inkSoft),
+                  style: TextStyle(fontSize: 13, color: c.inkSoft),
                 ),
               ),
               TextButton(
                 onPressed: onOpenTerms,
-                style: TextButton.styleFrom(foregroundColor: SwapColors.ink),
+                style: TextButton.styleFrom(foregroundColor: c.ink),
                 child: const Text('Read'),
               ),
             ],
@@ -343,7 +346,7 @@ class _TermsCheckbox extends StatelessWidget {
               padding: const EdgeInsets.only(left: 12),
               child: Text(
                 field.errorText!,
-                style: const TextStyle(fontSize: 12, color: SwapColors.danger),
+                style: TextStyle(fontSize: 12, color: c.danger),
               ),
             ),
         ],

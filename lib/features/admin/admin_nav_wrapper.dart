@@ -43,17 +43,18 @@ class _AdminNavWrapperState extends State<AdminNavWrapper> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       body: IndexedStack(
         index: _selectedIndex,
         children: _pages,
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: c.surface,
           border: Border(
-            top: BorderSide(color: SwapColors.border, width: 1),
+            top: BorderSide(color: c.border, width: 1),
           ),
         ),
         child: SafeArea(
@@ -131,6 +132,7 @@ class _AdminNavTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Tooltip(
       message: tooltip,
       child: InkResponse(
@@ -141,7 +143,7 @@ class _AdminNavTab extends StatelessWidget {
           child: Icon(
             isSelected ? activeIcon : inactiveIcon,
             size: 24,
-            color: isSelected ? SwapColors.ink : SwapColors.inkSoft,
+            color: isSelected ? c.ink : c.muted,
           ),
         ),
       ),

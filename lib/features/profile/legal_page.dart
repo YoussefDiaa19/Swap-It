@@ -35,7 +35,7 @@ class LegalPage extends StatelessWidget {
           LegalSection(
             'How we use it',
             'To run your account, show your listings, match you with relevant swaps, '
-                'process escrow and prevent fraud. We never sell your personal data.',
+                'and help prevent fraud. We never sell your personal data.',
           ),
           LegalSection(
             'What other users see',
@@ -69,9 +69,9 @@ class LegalPage extends StatelessWidget {
                 'Counterfeit, illegal or dangerous goods are not allowed.',
           ),
           LegalSection(
-            'Swaps and escrow',
-            'A swap is an agreement between two users. When escrow is used, items are inspected '
-                'before release; a swap may be cancelled if an item does not match its listing.',
+            'Swaps',
+            'A swap is a direct peer-to-peer agreement between two users. '
+                'Always inspect items carefully before completing an exchange.',
           ),
           LegalSection(
             'Cash offsets',
@@ -86,32 +86,33 @@ class LegalPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: c.background,
       appBar: AppBar(title: Text(title)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           Text(
             'Last updated: $lastUpdated',
-            style: const TextStyle(fontSize: 12.5, color: SwapColors.muted),
+            style: TextStyle(fontSize: 12.5, color: c.muted),
           ),
           for (final section in sections) ...[
             const SizedBox(height: 20),
             Text(
               section.heading,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
-                color: SwapColors.ink,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               section.body,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: SwapColors.inkSoft,
+                color: c.inkSoft,
                 height: 1.5,
               ),
             ),

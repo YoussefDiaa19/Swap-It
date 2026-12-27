@@ -48,13 +48,17 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
     _chatProvider = ChatProvider()..loadFromSupabase();
     _draftsProvider = DraftsProvider()..loadDrafts();
     _settingsProvider = SettingsProvider()..load();
-    _pushService = PushNotificationService()
-      ..initialize(
+    _pushService = PushNotificationService();
+    _chatProvider.attachPushService(_pushService);
+    BlockedUsersStore.instance.loadFromSupabase();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pushService.initialize(
         authProvider: _authProvider,
         settingsProvider: _settingsProvider,
       );
-    _chatProvider.attachPushService(_pushService);
-    BlockedUsersStore.instance.loadFromSupabase();
+    });
 
     _lastGuestState = _authProvider.isGuest;
     _lastAdminState = _authProvider.isAdmin;
@@ -109,11 +113,16 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: _pushService),
         ChangeNotifierProvider.value(value: BlockedUsersStore.instance),
       ],
-      child: MaterialApp(
-        title: 'SwapIt',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.lightTheme,
-        home: const AuthGate(),
+      child: ListenableBuilder(
+        listenable: _settingsProvider,
+        builder: (context, _) => MaterialApp(
+          title: 'SwapIt',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: _settingsProvider.themeMode,
+          home: const AuthGate(),
+        ),
       ),
     );
   }

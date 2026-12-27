@@ -17,7 +17,7 @@ void _usePhoneSize(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('Profile shows header, stats and switches listing tabs',
+  testWidgets('Profile shows header, stats and my listed items',
       (tester) async {
     _usePhoneSize(tester);
     await tester.pumpWidget(_wrap(const ProfilePage()));
@@ -26,21 +26,15 @@ void main() {
     expect(find.text('@alex_trades'), findsNWidgets(2)); // app bar + header
     expect(find.text('Alex Morgan'), findsOneWidget);
     expect(find.text('List New Item'), findsOneWidget);
-    expect(find.textContaining('Active Listings', findRichText: true),
+    expect(find.text('LISTED'), findsOneWidget);
+    expect(find.text('SWAPS'), findsOneWidget);
+    expect(find.textContaining('ESCROW'), findsNothing);
+    expect(find.textContaining('Trading Vault'), findsNothing);
+    expect(find.textContaining('Trade History'), findsNothing);
+    expect(find.textContaining('My Listed Items', findRichText: true),
         findsOneWidget);
     expect(find.textContaining('(4 shown)', findRichText: true), findsOneWidget);
     expect(find.text('3 OFFERS'), findsOneWidget);
-
-    await tester.tap(find.text('Trading Vault').first);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('(1 shown)', findRichText: true), findsOneWidget);
-    expect(find.text('IN TRADE WITH'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Trade History').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Trade History').first);
-    await tester.pumpAndSettle();
-    expect(find.text('SWAPPED WITH'), findsOneWidget);
   });
 
   testWidgets('Drawer opens Settings and Help screens', (tester) async {
@@ -55,7 +49,7 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('New swap offers'), findsOneWidget);
+    expect(find.text('Push notifications'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 

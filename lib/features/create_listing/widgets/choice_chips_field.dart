@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/swap_colors.dart';
 
 /// Single-select chip group used for Category and Condition.
 class ChoiceChipsField extends StatelessWidget {
@@ -15,6 +16,7 @@ class ChoiceChipsField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -25,19 +27,15 @@ class ChoiceChipsField extends StatelessWidget {
             selected: option == selected,
             showCheckmark: false,
             onSelected: (_) => onSelected(option),
-            backgroundColor: const Color(0xFFF3F4F6),
-            selectedColor: const Color(0xFF111827),
+            backgroundColor: c.fill,
+            selectedColor: c.ink,
             labelStyle: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: option == selected
-                  ? Colors.white
-                  : const Color(0xFF374151),
+              color: option == selected ? c.onInk : c.inkSoft,
             ),
             side: BorderSide(
-              color: option == selected
-                  ? const Color(0xFF111827)
-                  : const Color(0xFFE5E7EB),
+              color: option == selected ? c.ink : c.border,
             ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),

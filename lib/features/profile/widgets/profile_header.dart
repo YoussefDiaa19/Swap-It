@@ -16,6 +16,7 @@ class ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.swapColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -35,14 +36,14 @@ class ProfileHeader extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: SwapColors.ink,
+                          color: c.ink,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
+                          border: Border.all(color: c.surface, width: 2),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.edit_rounded,
                           size: 12,
-                          color: Colors.white,
+                          color: c.onInk,
                         ),
                       ),
                     ),
@@ -57,25 +58,25 @@ class ProfileHeader extends StatelessWidget {
                 children: [
                   Text(
                     user.fullName,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: SwapColors.ink,
+                      color: c.ink,
                       letterSpacing: -0.4,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '@${user.username}',
-                    style: const TextStyle(fontSize: 13, color: SwapColors.muted),
+                    style: TextStyle(fontSize: 13, color: c.muted),
                   ),
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.location_on_outlined,
                         size: 14,
-                        color: SwapColors.muted,
+                        color: c.muted,
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -84,9 +85,9 @@ class ProfileHeader extends StatelessWidget {
                               ? '${user.location} · ${user.memberSince}'
                               : user.memberSince,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: SwapColors.muted,
+                            color: c.muted,
                           ),
                         ),
                       ),
@@ -101,9 +102,9 @@ class ProfileHeader extends StatelessWidget {
           const SizedBox(height: 14),
           Text(
             user.bio,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              color: SwapColors.ink,
+              color: c.ink,
               height: 1.45,
             ),
           ),
