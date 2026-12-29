@@ -18,17 +18,22 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Only rebuild AuthGate when one of these 3 routing flags changes.
     final pendingRecovery =
         context.select<AuthProvider, bool>((a) => a.pendingPasswordRecovery);
     final isAdmin = context.select<AuthProvider, bool>((a) => a.isAdmin);
     final needsLocation =
         context.select<AuthProvider, bool>((a) => a.needsLocation);
 
+    // 1. User opened app via a "Reset Password" email link.
     if (pendingRecovery) {
       return const ForgotPasswordPage(directChangeWhenSignedIn: true);
     }
+    // 2. Platform admin logs straight into the 6-tab Admin shell.
     if (isAdmin) return const AdminNavWrapper();
+    // 3. First-time normal users must pick their Egypt city & area before browsing.
     if (needsLocation) return const LocationSetupPage();
+    // 4. Guest or normal user with location goes to the 4-tab main app.
     return const MainNavWrapper();
   }
 }

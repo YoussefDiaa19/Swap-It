@@ -50,13 +50,15 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     _isFavorite = widget.item.isFavorite;
   }
 
+  /// True when the currently logged-in user owns this listing (disables swapping/reporting self).
   bool get _isOwnListing {
     final auth = maybeRead<AuthProvider>(context);
-    if (auth == null || auth.isGuest) return false;
+    if (auth == null || auth.isGuest) return false; // Guests never own listings
     final uid = auth.currentUserId;
     if (uid != null && widget.item.ownerId != null) {
       return widget.item.ownerId == uid;
     }
+    // Fallback username match for offline/mock items
     return '@${auth.currentUser.username}'.toLowerCase() ==
         widget.item.ownerUsername.toLowerCase();
   }
@@ -68,13 +70,16 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     return ok == true && mounted && !auth.isGuest;
   }
 
+  /// Opens the swap proposal bottom sheet showing only admin-approved owned items.
   Future<void> _onProposeSwapTap() async {
+    // Guests must sign in before proposing a swap.
     if (!await _ensureSignedIn()) return;
     if (!mounted) return;
 
     final listingsProvider = maybeRead<ListingsProvider>(context);
     final allOwned = listingsProvider?.myListings ??
         (SupabaseConfig.isInitialized ? const <MyListing>[] : mockMyListings);
+    // Filter out pending/rejected/swapped listings so only approved active items can be offered.
     final approvedOwned = allOwned
         .where(
           (l) =>
@@ -83,6 +88,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
         )
         .map((l) => l.item)
         .toList();
+    // Track pending count so we can explain why an item isn't selectable yet.
     final pendingCount =
         allOwned.where((l) => l.moderationStatus == 'pending').length;
 
@@ -349,6 +355,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     );
   }
 
+  /// Builds the top-right 3-dot menu (Edit for own listing, Report for other users' listings).
   Widget _buildMoreMenuButton(SwapPalette c) {
     return PopupMenuButton<String>(
       tooltip: 'More options',
@@ -369,6 +376,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
           );
         }
       },
+      // Show "Edit Listing" to the owner; show "Report Listing" to everyone else.
       itemBuilder: (context) => _isOwnListing
           ? [
               PopupMenuItem<String>(
@@ -424,6 +432,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
     );
   }
 
+  /// Opens the shared Report Sheet with listing-specific reasons and saves the chosen reason to Supabase.
   Future<void> _onReportListingTap() async {
     if (!await _ensureSignedIn()) return;
     if (!mounted) return;
@@ -444,6 +453,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
           'Listing reported successfully. Our safety team will review it.',
     );
     if (submission != null) {
+      // Flag scam / prohibited / fraud reports as severe so Admin sees high priority.
       final rLower = submission.reason.toLowerCase();
       final severe = rLower.contains('scam') ||
           rLower.contains('prohibited') ||
@@ -464,6 +474,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
   /// Dark background hero photo card with Verified Gear, Feature tag,
   /// swipeable PageView, and accurate carousel dots only when > 1 image.
   Widget _buildPhotoShowcase(SwapPalette c, SwapItem item) {
+    // Combine primary image + non-duplicate extra images for swiping.
     final images = <String>[
       if (item.imageUrl.trim().isNotEmpty) item.imageUrl.trim(),
       ...item.additionalImages
@@ -483,6 +494,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
       ),
       child: Stack(
         children: [
+          // Horizontal swipe gallery; updates _currentImageIndex for the bottom dots.
           PageView.builder(
             itemCount: images.length,
             onPageChanged: (index) =>
@@ -1084,6 +1096,7 @@ class _ItemDetailsPageState extends State<ItemDetailsPage> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
+                  // Disable Propose a Swap when viewing your own listing (null onPressed disables ElevatedButton).
                   onPressed: _isOwnListing ? null : _onProposeSwapTap,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,

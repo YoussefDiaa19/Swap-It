@@ -33,12 +33,13 @@ class BlockedUsersStore extends ChangeNotifier {
     return _blockedUsers.any((u) => _normalizeHandle(u.handle) == normalized);
   }
 
+  /// Fetches this user's blocked handles from Supabase `blocked_users`.
   Future<void> loadFromSupabase() async {
     final client = SupabaseConfig.clientOrNull;
     final userId = client?.auth.currentUser?.id;
     if (client == null) return;
     if (userId == null) {
-      _blockedUsers.clear();
+      _blockedUsers.clear(); // Signed out / Guest -> clear local blocked list
       notifyListeners();
       return;
     }
@@ -66,12 +67,14 @@ class BlockedUsersStore extends ChangeNotifier {
     }
   }
 
+  /// Blocks a user immediately in UI and saves the record to Supabase.
   void blockUser({
     required String handle,
     required String displayName,
     String? avatarUrl,
   }) {
     if (isBlocked(handle)) return;
+    // Update local list first and notify Chat + Settings right away.
     _blockedUsers.insert(
       0,
       BlockedUser(
@@ -83,6 +86,7 @@ class BlockedUsersStore extends ChangeNotifier {
     );
     notifyListeners();
 
+    // Persist block in Supabase `blocked_users` table.
     final client = SupabaseConfig.clientOrNull;
     final userId = client?.auth.currentUser?.id;
     if (client != null && userId != null) {
@@ -98,14 +102,16 @@ class BlockedUsersStore extends ChangeNotifier {
     }
   }
 
+  /// Unblocks a user immediately in UI and deletes the row from Supabase.
   void unblockUser(String handle) {
     final normalized = _normalizeHandle(handle);
     final before = _blockedUsers.length;
     _blockedUsers.removeWhere((u) => _normalizeHandle(u.handle) == normalized);
     if (_blockedUsers.length != before) {
-      notifyListeners();
+      notifyListeners(); // Unlocks ChatRoomScreen immediately
     }
 
+    // Remove the block row from Supabase `blocked_users`.
     final client = SupabaseConfig.clientOrNull;
     final userId = client?.auth.currentUser?.id;
     if (client != null && userId != null) {

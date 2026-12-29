@@ -12,7 +12,9 @@ import 'core/theme/app_theme.dart';
 import 'core/widgets/auth_gate.dart';
 
 Future<void> main() async {
+  // Prepare Flutter's native platform bridge before running any async setup.
   WidgetsFlutterBinding.ensureInitialized();
+  // Connect to Supabase (Auth, Database, Storage, Realtime) before building UI.
   await SupabaseConfig.initialize();
   runApp(const SwapItApp());
 }
@@ -29,6 +31,7 @@ class SwapItApp extends StatefulWidget {
 }
 
 class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
+  // App-wide state/service controllers created once and shared via MultiProvider.
   late final AuthProvider _authProvider;
   late final ListingsProvider _listingsProvider;
   late final ChatProvider _chatProvider;
@@ -36,22 +39,25 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
   late final SettingsProvider _settingsProvider;
   late final PushNotificationService _pushService;
 
+  // Remember previous login/admin status so we only reload data when role changes.
   bool _lastGuestState = true;
   bool _lastAdminState = false;
 
   @override
   void initState() {
     super.initState();
+    // Listen for app minimize / resume lifecycle events.
     WidgetsBinding.instance.addObserver(this);
     _authProvider = AuthProvider();
-    _listingsProvider = ListingsProvider()..refreshFromSupabase();
-    _chatProvider = ChatProvider()..loadFromSupabase();
-    _draftsProvider = DraftsProvider()..loadDrafts();
-    _settingsProvider = SettingsProvider()..load();
+    _listingsProvider = ListingsProvider()..refreshFromSupabase(); // Fetch feed & my items
+    _chatProvider = ChatProvider()..loadFromSupabase(); // Fetch inbox & chat messages
+    _draftsProvider = DraftsProvider()..loadDrafts(); // Load offline drafts from SQLite
+    _settingsProvider = SettingsProvider()..load(); // Load Dark Mode & saved prefs (SharedPreferences)
     _pushService = PushNotificationService();
-    _chatProvider.attachPushService(_pushService);
-    BlockedUsersStore.instance.loadFromSupabase();
+    _chatProvider.attachPushService(_pushService); // Link chat alerts with push service
+    BlockedUsersStore.instance.loadFromSupabase(); // Load blocked accounts list
 
+    // Initialize Firebase push setup right AFTER the first frame draws so startup stays fast.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _pushService.initialize(
@@ -62,16 +68,19 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
 
     _lastGuestState = _authProvider.isGuest;
     _lastAdminState = _authProvider.isAdmin;
+    // Trigger reload whenever AuthProvider notifies of login/logout/role changes.
     _authProvider.addListener(_handleAuthChange);
   }
 
   void _handleAuthChange() {
+    // Skip reload if the user stayed in the same guest/admin role (e.g., edited profile bio).
     if (_lastGuestState == _authProvider.isGuest &&
         _lastAdminState == _authProvider.isAdmin) {
       return;
     }
     _lastGuestState = _authProvider.isGuest;
     _lastAdminState = _authProvider.isAdmin;
+    // Refresh all account-specific data when switching accounts or signing in/out.
     _listingsProvider.refreshFromSupabase();
     _chatProvider.loadFromSupabase();
     _settingsProvider.load();
@@ -81,6 +90,7 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // When returning to SwapIt from the background, refresh notifications, chats, and feed.
     if (state == AppLifecycleState.resumed) {
       _pushService.refreshNotifications();
       _chatProvider.loadFromSupabase();
@@ -103,6 +113,7 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Share all 7 controllers across the entire widget tree so any screen can read/watch them.
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: _authProvider),
@@ -113,6 +124,7 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: _pushService),
         ChangeNotifierProvider.value(value: BlockedUsersStore.instance),
       ],
+      // Rebuild MaterialApp automatically whenever Dark Mode is toggled in SettingsProvider.
       child: ListenableBuilder(
         listenable: _settingsProvider,
         builder: (context, _) => MaterialApp(
@@ -120,8 +132,8 @@ class _SwapItAppState extends State<SwapItApp> with WidgetsBindingObserver {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          themeMode: _settingsProvider.themeMode,
-          home: const AuthGate(),
+          themeMode: _settingsProvider.themeMode, // Switches Light / Dark across whole app
+          home: const AuthGate(), // Picks starting screen (Recovery / Admin / Location / Main)
         ),
       ),
     );

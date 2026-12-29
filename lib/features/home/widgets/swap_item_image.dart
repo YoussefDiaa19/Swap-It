@@ -28,6 +28,7 @@ class SwapItemImage extends StatelessWidget {
     final c = context.swapColors;
     Widget imageWidget;
 
+    // 1. Remote Supabase Storage / web image URL -> load over network with spinner.
     if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
       imageWidget = Image.network(
         imageUrl,
@@ -52,6 +53,7 @@ class SwapItemImage extends StatelessWidget {
         },
         errorBuilder: (context, error, stackTrace) => _buildFallback(c),
       );
+    // 2. Local camera / gallery file path -> render directly from phone storage.
     } else if (imageUrl.isNotEmpty && !kIsWeb && File(imageUrl).existsSync()) {
       imageWidget = Image.file(
         File(imageUrl),
@@ -60,6 +62,7 @@ class SwapItemImage extends StatelessWidget {
         fit: fit,
         errorBuilder: (context, error, stackTrace) => _buildFallback(c),
       );
+    // 3. Empty or missing image -> show clean placeholder icon.
     } else {
       imageWidget = _buildFallback(c);
     }

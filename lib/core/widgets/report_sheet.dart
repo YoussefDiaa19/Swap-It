@@ -26,6 +26,7 @@ Future<ReportSubmission?> showReportSheet(
   final c = context.swapColors;
   final messenger = ScaffoldMessenger.of(context);
 
+  // Open the modal sheet and wait for either ReportSubmission or null (if cancelled).
   final submission = await showModalBottomSheet<ReportSubmission>(
     context: context,
     isScrollControlled: true,
@@ -42,6 +43,7 @@ Future<ReportSubmission?> showReportSheet(
     ),
   );
 
+  // If the user submitted a report, show the green floating confirmation bar.
   if (submission != null) {
     messenger
       ..hideCurrentSnackBar()
@@ -162,11 +164,13 @@ class _ReportSheetBodyState extends State<_ReportSheetBody> {
               ),
             ),
             const SizedBox(height: 14),
+            // Shows all selectable report reasons passed from Item Details or Chat.
             RadioGroup<String>(
               groupValue: _selectedReason,
               onChanged: (value) => setState(() => _selectedReason = value),
               child: Column(
                 children: [
+                  // Loop over each reason string to build a highlighted radio row.
                   for (final reason in widget.reasons)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),

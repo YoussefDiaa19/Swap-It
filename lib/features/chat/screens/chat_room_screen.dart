@@ -74,6 +74,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (mounted) setState(() {});
   }
 
+  // Turn on message checkboxes mode so user can pick specific messages to report.
   void _enterReportMode() {
     setState(() {
       _isReportingMode = true;
@@ -98,11 +99,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     });
   }
 
+  /// Opens Report Sheet for the checked messages and saves them + the reason to Supabase.
   Future<void> _submitSelectedMessageReport() async {
     final count = _selectedMessageIds.length;
     if (count == 0) return;
 
     final listings = maybeRead<ListingsProvider>(context);
+    // Collect the exact message texts that were checked so Admin can review them.
     final selectedTexts = _conversation.messages
         .where((m) => _selectedMessageIds.contains(m.id))
         .map((m) => m.text)
@@ -640,6 +643,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ),
         body: Column(
           children: [
+            // When blocked: freeze all taps/scrolling, dim opacity, and apply greyscale filter.
             Expanded(
               child: AbsorbPointer(
                 absorbing: isBlocked,
@@ -725,6 +729,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 ),
               ),
             ),
+            // Bottom bar switches dynamically: Blocked notice OR Report Cancel/Submit OR Normal keyboard.
             if (isBlocked)
               _buildBlockedBar(c)
             else if (_isReportingMode)
@@ -982,6 +987,7 @@ class _MessageRow extends StatelessWidget {
       );
     }
 
+    // Only show selection checkboxes on messages sent by the OTHER user (!isMe).
     final isMe = message.isMe;
     final showCheckbox = isReportingMode && !isMe;
     final isPhotoMessage = message.text.startsWith('[Photo] ');

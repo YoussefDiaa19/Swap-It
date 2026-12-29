@@ -60,6 +60,7 @@ class SwapPalette extends ThemeExtension<SwapPalette> {
     required this.warningFill,
   });
 
+  // Monochrome palette preset for Light Mode.
   static const SwapPalette light = SwapPalette(
     background: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
@@ -81,6 +82,7 @@ class SwapPalette extends ThemeExtension<SwapPalette> {
     warningFill: Color(0xFFFEF3C7),
   );
 
+  // Monochrome palette preset for Dark Mode (inverts ink & onInk for readable buttons).
   static const SwapPalette dark = SwapPalette(
     background: Color(0xFF0B0D11),
     surface: Color(0xFF14171E),
@@ -102,6 +104,7 @@ class SwapPalette extends ThemeExtension<SwapPalette> {
     warningFill: Color(0xFF34240B),
   );
 
+  /// Looks up the active Light/Dark [SwapPalette] attached to the current [Theme].
   static SwapPalette of(BuildContext context) {
     final theme = Theme.of(context);
     return theme.extension<SwapPalette>() ??

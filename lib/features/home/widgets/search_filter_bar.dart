@@ -55,6 +55,7 @@ class SearchFilterBar extends StatelessWidget {
                 ),
               ),
             ),
+            // Quick-reset X button shown only when at least 1 filter is active.
             if (hasActiveFilters && onResetFilters != null)
               GestureDetector(
                 onTap: onResetFilters,
@@ -76,6 +77,7 @@ class SearchFilterBar extends StatelessWidget {
                   ),
                 ),
               ),
+            // Filter sliders button with a red badge dot when filters are applied.
             GestureDetector(
               onTap: onFilterTap,
               child: Padding(

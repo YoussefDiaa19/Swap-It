@@ -37,10 +37,11 @@ class MainNavWrapper extends StatefulWidget {
 }
 
 class _MainNavWrapperState extends State<MainNavWrapper> {
-  int _selectedIndex = 0;
-  bool _handlingPushRoute = false;
+  int _selectedIndex = 0; // Active tab index (0 = Home by default)
+  bool _handlingPushRoute = false; // Prevents opening the same notification chat twice
   PushNotificationService? _watchedPush;
 
+  // Fixed order of the 4 screens kept alive inside IndexedStack.
   final List<Widget> _pages = const [
     HomePage(),
     ChatPage(),
@@ -51,6 +52,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Read PushNotificationService here (context is ready, unlike initState) and listen for notification taps.
     final push = maybeRead<PushNotificationService>(context);
     if (_watchedPush != push) {
       _watchedPush?.removeListener(_checkPendingPushChat);
@@ -66,6 +68,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
     super.dispose();
   }
 
+  /// Opens the exact chat room when the user taps a message push notification.
   void _checkPendingPushChat() {
     final push = _watchedPush;
     if (!mounted || push == null || _handlingPushRoute) return;
@@ -79,6 +82,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
     _handlingPushRoute = true;
     push.clearPendingChatTarget();
 
+    // Wait until current UI frame finishes before switching tabs and pushing a route.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         if (!mounted) return;
@@ -87,6 +91,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
         final chatProvider = maybeRead<ChatProvider>(context);
         if (chatProvider == null) return;
 
+        // Look up the target conversation (or reload chats from Supabase if not fetched yet).
         ChatConversation? conv;
         if (targetChatId != null) {
           conv = chatProvider.findById(targetChatId);
@@ -107,6 +112,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
         }
 
         if (conv == null || !mounted) return;
+        // Close any open pages back to the main shell, mark chat active, and open ChatRoomScreen.
         Navigator.of(context).popUntil((route) => route.isFirst);
         chatProvider.setActiveChat(conv.id);
         final updated = await Navigator.push<ChatConversation>(
@@ -117,6 +123,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
         );
         chatProvider.setActiveChat(null);
         if (updated != null) {
+          // Clear unread counter once user returns from reading the chat.
           chatProvider.updateConversation(
             updated.copyWith(hasUnread: false, unreadCount: 0),
           );
@@ -128,11 +135,13 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
   }
 
   Future<void> _onItemTapped(int index) async {
-    if (_selectedIndex == index) return;
+    if (_selectedIndex == index) return; // Already on this tab
 
+    // Guest Gate: only Home (tab 0) is open without an account.
     if (index != MainNavWrapper.homeTab) {
       final auth = maybeRead<AuthProvider>(context);
       if (auth != null && auth.isGuest) {
+        // Prompt sign-in sheet; stay on current tab if guest cancels.
         final signedIn = await showSignInSheet(context);
         if (signedIn != true || !mounted || auth.isGuest) return;
       }
@@ -146,11 +155,13 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
   @override
   Widget build(BuildContext context) {
     final c = context.swapColors;
+    // Watch unread chat count so the red badge updates live when messages arrive or get read.
     final unreadChatsCount =
         maybeWatch<ChatProvider>(context)?.unreadChatsCount ?? 0;
 
     return Scaffold(
       backgroundColor: c.background,
+      // IndexedStack keeps all 4 screens mounted in memory so scroll & search state aren't lost.
       body: IndexedStack(
         index: _selectedIndex,
         children: _pages,
@@ -221,6 +232,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Stack places the unread red count pill over the top-right corner of the icon.
             Stack(
               clipBehavior: Clip.none,
               children: [
@@ -229,6 +241,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
                   color: color,
                   size: 24,
                 ),
+                // Only draw the red badge when there is at least 1 unread chat.
                 if (badgeCount > 0)
                   Positioned(
                     top: -5,
@@ -245,7 +258,7 @@ class _MainNavWrapperState extends State<MainNavWrapper> {
                         border: Border.all(color: c.surface, width: 1.5),
                       ),
                       child: Text(
-                        badgeCount > 9 ? '9+' : '$badgeCount',
+                        badgeCount > 9 ? '9+' : '$badgeCount', // Cap display at 9+
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.white,

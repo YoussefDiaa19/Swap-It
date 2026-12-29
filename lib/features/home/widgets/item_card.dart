@@ -42,6 +42,7 @@ class ItemCard extends StatelessWidget {
                   const BorderRadius.vertical(top: Radius.circular(15)),
               child: Stack(
                 children: [
+                  // Square-ish item thumbnail image
                   AspectRatio(
                     aspectRatio: 1.05,
                     child: SwapItemImage(
@@ -49,6 +50,7 @@ class ItemCard extends StatelessWidget {
                       fallbackIcon: Icons.camera_alt_outlined,
                     ),
                   ),
+                  // Top-right favorite heart toggle button
                   Positioned(
                     top: 8,
                     right: 8,
@@ -77,6 +79,7 @@ class ItemCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // Bottom-left condition tag (e.g., MINT, LIKE NEW, GOOD)
                   Positioned(
                     left: 8,
                     bottom: 8,

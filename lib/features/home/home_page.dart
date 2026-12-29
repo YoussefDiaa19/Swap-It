@@ -28,9 +28,11 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  // Only show mock items in offline widget tests where Supabase is not initialized.
   final List<SwapItem> _fallbackItems = SupabaseConfig.isInitialized
       ? []
       : List.from(mockSwapItems);
+  // Active search, category, location, condition, and sort state.
   String _selectedCategory = 'All';
   String _searchQuery = '';
   String _selectedCondition = 'All';
@@ -39,6 +41,7 @@ class _HomePageState extends State<HomePage> {
   bool _onlyCashOffset = false;
   _HomeSortOption _sortOption = _HomeSortOption.newest;
 
+  // Counts how many optional filters are currently active (drives badge dot & Filters (N)).
   int get _activeFilterCount {
     int count = 0;
     if (_selectedCondition != 'All') count++;
@@ -48,6 +51,7 @@ class _HomePageState extends State<HomePage> {
     return count;
   }
 
+  /// Clears all optional filters and redraws the Home grid immediately.
   void _resetFilters() {
     setState(() {
       _selectedCondition = 'All';
@@ -70,6 +74,7 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Prompts guests to sign in before performing account actions like saving favorites.
   Future<bool> _ensureSignedIn() async {
     final auth = maybeRead<AuthProvider>(context);
     if (auth == null || !auth.isGuest) return true;
@@ -78,6 +83,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _toggleFavorite(String itemId) async {
+    // Stop and ask for sign-in if the user is browsing as a guest.
     if (!await _ensureSignedIn()) return;
     if (!mounted) return;
     final listings = maybeRead<ListingsProvider>(context);
@@ -104,7 +110,9 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// Opens the bottom sheet where users choose Egypt location, condition, cash offset, and sort.
   Future<void> _openFilterSheet() async {
+    // Store temporary copies so changes only affect Home after tapping "Apply Filters".
     String tempCond = _selectedCondition;
     String? tempCity = _filterCity;
     String? tempArea = _filterArea;
@@ -121,6 +129,7 @@ class _HomePageState extends State<HomePage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      // StatefulBuilder provides setSheetState so dropdowns & chips redraw inside the popup.
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final c = ctx.swapColors;
@@ -388,23 +397,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  /// Filters all loaded items locally across category, search text, condition,
+  /// Egypt city/area, and cash-offset allowance, then applies sorting.
   List<SwapItem> _filter(List<SwapItem> source) {
     final result = source.where((item) {
+      // 1. Category chip match
       final matchesCategory = _selectedCategory == 'All' ||
           item.category.toLowerCase() == _selectedCategory.toLowerCase();
+      // 2. Search query match across title, description, wishlist, and location
       final matchesQuery = _searchQuery.isEmpty ||
           item.title.toLowerCase().contains(_searchQuery) ||
           item.description.toLowerCase().contains(_searchQuery) ||
           item.wishlistSummary.toLowerCase().contains(_searchQuery) ||
           item.location.toLowerCase().contains(_searchQuery);
+      // 3. Item condition match
       final matchesCondition = _selectedCondition == 'All' ||
           item.condition.toUpperCase() == _selectedCondition;
+      // 4. Egypt governorate & optional district match
       final itemLoc = item.location.toLowerCase();
       final matchesLocation = _filterCity == null ||
           (_filterArea != null
               ? (itemLoc.contains(_filterArea!.toLowerCase()) &&
                   itemLoc.contains(_filterCity!.toLowerCase()))
               : itemLoc.contains(_filterCity!.toLowerCase()));
+      // 5. Cash-offset open match
       final matchesCash = !_onlyCashOffset || item.cashOffsetAllowed;
       return matchesCategory &&
           matchesQuery &&
@@ -415,7 +431,7 @@ class _HomePageState extends State<HomePage> {
 
     switch (_sortOption) {
       case _HomeSortOption.newest:
-        break;
+        break; // Keep backend newest-first order
       case _HomeSortOption.titleAZ:
         result.sort(
           (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
@@ -428,6 +444,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final c = context.swapColors;
+    // Watch ListingsProvider & AuthProvider so Home updates live on likes, fetches, or sign-in.
     final listingsProvider = maybeWatch<ListingsProvider>(context);
     final authProvider = maybeWatch<AuthProvider>(context);
 
@@ -439,10 +456,12 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       backgroundColor: c.background,
       body: SafeArea(
+        // Pull down anywhere on Home to re-fetch fresh listings from Supabase.
         child: RefreshIndicator(
           onRefresh: () async {
             await listingsProvider?.refreshFromSupabase();
           },
+          // CustomScrollView lets the header, search bar, chips, and 2-col grid scroll smoothly together.
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
@@ -514,14 +533,14 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
 
-            // Loading / Error / Empty / 2-Column Grid of Item Cards
+            // Handle all 4 UI states cleanly: Loading -> Error+Retry -> Empty -> 2-Column Grid.
             if (listingsProvider?.isLoading == true && allItems.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
                   child: Padding(
                     padding: EdgeInsets.all(32.0),
-                    child: CircularProgressIndicator(),
+                    child: CircularProgressIndicator(), // 1. Loading spinner
                   ),
                 ),
               )
@@ -535,7 +554,7 @@ class _HomePageState extends State<HomePage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          listingsProvider!.errorMessage!,
+                          listingsProvider!.errorMessage!, // 2. Show error message if fetch failed
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: c.danger,
@@ -559,7 +578,7 @@ class _HomePageState extends State<HomePage> {
                   child: Padding(
                     padding: const EdgeInsets.all(32.0),
                     child: Text(
-                      'No items found matching your filters.\nTry selecting "All" or a different category.',
+                      'No items found matching your filters.\nTry selecting "All" or a different category.', // 3. No filter matches
                       textAlign: TextAlign.center,
                       style: TextStyle(color: c.subtle, fontSize: 13),
                     ),
@@ -567,6 +586,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               )
             else
+              // 4. 2-column scrollable grid of ItemCard widgets.
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverGrid(

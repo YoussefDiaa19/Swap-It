@@ -30,12 +30,15 @@ class AppTheme {
         scaffoldBg: SwapPalette.dark.background,
       );
 
+  /// Shared builder used by both [lightTheme] and [darkTheme] so typography,
+  /// borders, switches, dialogs, and custom [SwapPalette] stay in sync.
   static ThemeData _buildTheme({
     required Brightness brightness,
     required SwapPalette palette,
     required Color scaffoldBg,
   }) {
     final isDark = brightness == Brightness.dark;
+    // Generate Material 3 palette from our Deep Teal seed color.
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primaryColor,
       brightness: brightness,

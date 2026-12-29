@@ -120,11 +120,13 @@ class SwapItem {
 
   /// Parses a Supabase `listings` row (with optional joined `profiles` map).
   factory SwapItem.fromMap(Map<String, dynamic> map) {
+    // Owner profile comes back nested under 'profiles' from the foreign-key join.
     final profile = map['profiles'] as Map<String, dynamic>?;
     final rawPriorities = map['priorities'] as List<dynamic>? ?? const [];
     final rawImages = map['additional_images'] as List<dynamic>? ?? const [];
     final username = profile?['username'] as String? ?? 'trader';
 
+    // Map each DB column to the Dart SwapItem field with safe null fallbacks.
     return SwapItem(
       id: map['id']?.toString() ?? '',
       ownerId: map['owner_id']?.toString(),

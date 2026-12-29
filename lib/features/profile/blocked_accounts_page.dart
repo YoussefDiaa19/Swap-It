@@ -21,10 +21,12 @@ class BlockedAccountsPage extends StatelessWidget {
         elevation: 0,
         title: const Text('Blocked Accounts'),
       ),
+      // ListenableBuilder rebuilds this page automatically whenever someone is blocked or unblocked.
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
           final blockedUsers = store.users;
+          // Empty state shown when no users are blocked.
           if (blockedUsers.isEmpty) {
             return Center(
               child: Padding(
